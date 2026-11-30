@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="/style.css">
 <title>PhoneDrop</title>
 </head>
-<body>
+<body data-local="{{LOCAL}}">
 <main>
   <header class="top">
     <img src="/icon.png" alt="">
@@ -83,6 +83,26 @@
   try { if (TOKEN) localStorage.setItem('pd_token', TOKEN); else TOKEN = localStorage.getItem('pd_token') || ''; } catch (e) {}
 
   const $ = id => document.getElementById(id);
+
+  // Switch to the permanent .local name if this phone can reach it, so the
+  // Home Screen icon and Shortcut address survive the PC getting a new number.
+  const LOCAL = document.body.dataset.local;
+  const onLocal = location.hostname.endsWith('.local');
+  if (TOKEN && LOCAL && !onLocal) {
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 2500);
+    fetch(LOCAL + '/ping', { cache: 'no-store', signal: ctl.signal })
+      .then(r => r.ok && location.replace(LOCAL + location.pathname + location.search))
+      .catch(() => {});  // name not reachable on this network: keep the number address
+  }
+  const note = $('addrNote');
+  if (note) {
+    note.className = 'addr-note ' + (onLocal ? 'good' : 'warn');
+    note.innerHTML = onLocal
+      ? '✓ <b>Permanent address</b>: keeps working even if your PC gets a new network address.'
+      : '⚠ This address can change if your router gives the PC a new number. ' +
+        'To prevent that, reserve an IP for your PC in your router settings.';
+  }
   const conn = $('conn'), connText = $('connText');
 
   async function ping() {

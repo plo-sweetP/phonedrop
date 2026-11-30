@@ -45,10 +45,19 @@ Uninstall from *Settings → Apps* like any other app.
 
 ---
 
+### A permanent address
+
+PhoneDrop announces a fixed name on your Wi-Fi, the same way AirPrint printers are found, for example `phonedrop-my-pc.local`.
+When you scan the QR code, the iPhone page switches to that name automatically, so your Home Screen icon and Shortcuts keep working even if the router gives your PC a new number address.
+The page shows a green **✓ Permanent address** note when this is working.
+
+If it shows an orange warning instead, your network blocks device names. This is common on guest networks and some mesh routers.
+Everything still works, but the address can change. To prevent that, reserve an IP for your PC in your router's settings, often called *DHCP reservation*.
+
 ## iPhone Shortcuts
 
-The PhoneDrop page on your iPhone shows your **PhoneDrop address** (for example `http://10.0.0.55:8765/s/AbC123…`) with a Copy button.
-That address is the only thing the Shortcuts need.
+The PhoneDrop page on your iPhone shows your **PhoneDrop address** (for example `http://phonedrop-my-pc.local:8765/s/AbC123…`) with a Copy button.
+That address is the only thing the Shortcuts need, and it doesn't change.
 
 ### Send to PC via PhoneDrop (Photos share menu)
 
@@ -103,7 +112,7 @@ Build each Shortcut once, then make it shareable:
 | Problem | Fix |
 |---|---|
 | iPhone page won't load | Same Wi-Fi on both? Is PhoneDrop in the tray? If you installed without the *Public networks* option, set your Wi-Fi to **Private** in *Settings → Network & Internet*. |
-| Worked before, now fails | Your PC's IP address changed. Rescan the QR code and update the address in your Shortcuts. To stop it changing, reserve an IP for the PC in your router settings. |
+| Worked before, now fails | If your address is a number (not `.local`), your PC's IP address probably changed. Rescan the QR code and update the address in your Shortcuts. See *A permanent address* above. |
 | "This link has expired" / "bad token" | Rescan the QR code. |
 | HEIC stays HEIC | Conversion failed for that file, so the original was kept. |
 

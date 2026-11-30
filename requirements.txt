@@ -1,5 +1,6 @@
 qrcode>=7.3
 pystray>=0.19
+zeroconf>=0.38
 Pillow>=9.5,<10; python_version < "3.8"
 Pillow>=10; python_version >= "3.8"
 pillow-heif==0.12.0; python_version < "3.8"

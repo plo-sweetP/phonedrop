@@ -4,17 +4,20 @@ Run it, scan the QR code with the iPhone camera, and send files from the
 Safari page or from an iOS Shortcut. HEIC photos are converted to JPG.
 """
 
+import atexit
 import base64
 import hashlib
 import html
 import io
 import json
 import os
+import re
 import secrets
 import socket
 import sys
 import tempfile
 import threading
+import time
 import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,7 +32,7 @@ from icon import draw_icon
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -292,9 +295,80 @@ def make_icon(size):
     return _ICON_CACHE[size]
 
 
-def shortcut_address():
+# ---------------------------------------------------------------- permanent .local name
+#
+# The PC's number address (e.g. 10.0.0.55) can change when the router hands out a new one.
+# PhoneDrop also announces a fixed name on the Wi-Fi via Bonjour/mDNS (how AirPrint printers
+# are found), e.g. http://phonedrop-my-pc.local:8765, so iPhone links keep working.
+
+LOCAL_NAME = CFG.get("local_name") or (
+    "phonedrop-" + (re.sub(r"[^a-z0-9-]+", "-", PC_NAME.lower()).strip("-")[:40] or "pc"))
+
+
+class LocalName:
+    def __init__(self):
+        self.zc = None
+        self.info = None
+        self.ip = None
+        self.active = False
+
+    def _make_info(self, ip):
+        from zeroconf import ServiceInfo
+        return ServiceInfo(
+            "_http._tcp.local.", "PhoneDrop on {}._http._tcp.local.".format(PC_NAME),
+            addresses=[socket.inet_aton(ip)], port=CFG["port"],
+            server=LOCAL_NAME + ".local.", properties={"path": "/"})
+
+    def start(self):
+        try:
+            from zeroconf import IPVersion, Zeroconf
+        except ImportError:
+            print("  (zeroconf not installed - no permanent .local name)")
+            return
+        try:
+            self.ip = lan_ip()
+            self.zc = Zeroconf(ip_version=IPVersion.V4Only)
+            self.info = self._make_info(self.ip)
+            self.zc.register_service(self.info)
+            self.active = True
+            threading.Thread(target=self._watch, daemon=True).start()
+        except Exception as exc:
+            print("  ! could not announce {}.local: {}".format(LOCAL_NAME, exc))
+
+    def _watch(self):
+        """Keep the name pointing at the right number if the PC's address changes."""
+        while True:
+            time.sleep(30)
+            ip = lan_ip()
+            if ip == self.ip or ip == "127.0.0.1":
+                continue
+            try:
+                self.info = self._make_info(ip)
+                self.zc.update_service(self.info)
+                self.ip = ip
+                print("  network address changed to {}; {}.local updated".format(ip, LOCAL_NAME))
+            except Exception as exc:
+                print("  ! could not update .local name: {}".format(exc))
+
+    def stop(self):
+        if self.zc:
+            try:
+                self.zc.unregister_all_services()
+                self.zc.close()
+            except Exception:
+                pass
+
+
+LOCAL = LocalName()
+
+
+def local_base():
+    return "http://{}.local:{}".format(LOCAL_NAME, CFG["port"])
+
+
+def shortcut_address(base=None):
     """The single value the iOS Shortcuts need: server address + token."""
-    return "{}/s/{}".format(base_url(), CFG["token"])
+    return "{}/s/{}".format(base or base_url(), CFG["token"])
 
 
 def received_files():
@@ -339,8 +413,18 @@ def thumbnail(name):
 
 
 def pair_page():
+    if LOCAL.active:
+        addresses = ('<div class="field"><label>Permanent address</label><code style="word-break:break-all">{}</code></div>'
+                     '<div class="field"><label>Fallback (if your network blocks device names)</label>'
+                     '<code style="word-break:break-all">{}</code></div>').format(
+                         esc(shortcut_address(local_base())), esc(shortcut_address()))
+    else:
+        addresses = ('<div class="field"><label>PhoneDrop address</label>'
+                     '<code style="word-break:break-all">{}</code></div>').format(esc(shortcut_address()))
+    # The QR uses the number address (always reachable); the phone page then
+    # switches itself to the permanent .local name when the phone can reach it.
     return render("pair.html", PC=esc(PC_NAME), QR=qr_png_data_uri(phone_url()),
-                  ADDRESS=esc(shortcut_address()), FOLDER=esc(SAVE_DIR), VERSION=VERSION)
+                  ADDRESSES=addresses, FOLDER=esc(SAVE_DIR), VERSION=VERSION)
 
 
 def shortcut_button(link, label):
@@ -350,16 +434,17 @@ def shortcut_button(link, label):
             .format(esc(README_URL)))
 
 
-def phone_page(paired):
+def phone_page(paired, base):
+    local = esc(local_base()) if LOCAL.active else ""
     if not paired:
-        return render("phone.html", PC=esc(PC_NAME), SHORTCUTS="")
+        return render("phone.html", PC=esc(PC_NAME), SHORTCUTS="", LOCAL=local)
     shortcuts = render(
         "shortcuts.html",
-        ADDRESS=esc(shortcut_address()),
+        ADDRESS=esc(shortcut_address(base)),
         SEND_BUTTON=shortcut_button(SEND_SHORTCUT_LINK, "Get &ldquo;Send to PC via PhoneDrop&rdquo;"),
         SYNC_BUTTON=shortcut_button(SYNC_SHORTCUT_LINK, "Get &ldquo;Sync to PC&rdquo;"),
     )
-    return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts)
+    return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts, LOCAL=local)
 
 
 DENIED_PAGE = """<!doctype html><html><head><meta charset="utf-8">
@@ -375,12 +460,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass  # keep the console quiet; uploads are logged explicitly
 
-    def _send(self, code, body, ctype="text/html; charset=utf-8", cache=False):
+    def _send(self, code, body, ctype="text/html; charset=utf-8", cache=False, cors=False):
         data = body.encode("utf-8") if isinstance(body, str) else body
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "max-age=3600" if cache else "no-store")
+        if cors:
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(data)
 
@@ -404,20 +491,29 @@ class Handler(BaseHTTPRequestHandler):
     def _is_local(self):
         return self.client_address[0] in ("127.0.0.1", "::1")
 
+    def _base(self):
+        """Address the phone used: keep the permanent .local name if it came in that way."""
+        host = (self.headers.get("Host") or "").lower()
+        if re.fullmatch(r"[a-z0-9-]+\.local(:\d+)?", host):
+            return "http://" + host
+        return base_url()
+
     def do_GET(self):
         path, authorized = self._route()
         if path in ("/", "/index.html"):
             if authorized:
-                return self._send(200, phone_page(paired=True))
+                return self._send(200, phone_page(paired=True, base=self._base()))
             if "k" in self._query() or self.path.startswith("/s/"):
                 return self._send(403, DENIED_PAGE)
-            return self._send(200, phone_page(paired=False))
+            return self._send(200, phone_page(paired=False, base=self._base()))
         if path == "/style.css":
             return self._send(200, (WEB_DIR / "style.css").read_bytes(), "text/css; charset=utf-8")
         if path in ("/icon.png", "/apple-touch-icon.png", "/favicon.ico"):
             return self._send(200, make_icon(180), "image/png", cache=True)
         if path == "/ping":
-            return self._json(200, {"ok": True, "pc": PC_NAME, "version": VERSION})
+            # CORS so the phone page can test whether the .local name is reachable.
+            return self._send(200, json.dumps({"ok": True, "pc": PC_NAME, "version": VERSION}),
+                              "application/json", cors=True)
         if path == "/last-sync":
             if not authorized:
                 return self._json(403, {"error": "bad token"})
@@ -493,6 +589,7 @@ def run_tray(server):
 
     def quit_app(icon, _item):
         icon.stop()
+        LOCAL.stop()
         server.shutdown()
 
     menu = pystray.Menu(
@@ -514,8 +611,12 @@ def main():
         print("Port {} is busy - PhoneDrop may already be running.".format(port))
         webbrowser.open(pair_url())
         return
+    LOCAL.start()
+    atexit.register(LOCAL.stop)
     print("PhoneDrop {} is running.".format(VERSION))
     print("  Phone page : {}".format(phone_url()))
+    if LOCAL.active:
+        print("  Permanent  : {}  (works even if the number address changes)".format(local_base()))
     print("  Saving to  : {}".format(SAVE_DIR))
     print("  Pair page  : {}  (QR code)".format(pair_url()))
     print("Close this window (or Quit from the tray icon) to stop.\n")

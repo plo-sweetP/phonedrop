@@ -43,8 +43,8 @@ Name: "{autostartup}\PhoneDrop"; Filename: "{app}\PhoneDrop.exe"; Parameters: "-
 [Run]
 ; Let the iPhone reach PhoneDrop through Windows Firewall (replaces any older rule).
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PhoneDrop"""; Flags: runhidden; StatusMsg: "Configuring Windows Firewall..."
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PhoneDrop"" dir=in action=allow protocol=TCP program=""{app}\PhoneDrop.exe"" enable=yes profile=private,domain"; Flags: runhidden; Tasks: not firewallpublic
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PhoneDrop"" dir=in action=allow protocol=TCP program=""{app}\PhoneDrop.exe"" enable=yes profile=any"; Flags: runhidden; Tasks: firewallpublic
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PhoneDrop"" dir=in action=allow program=""{app}\PhoneDrop.exe"" enable=yes profile=private,domain"; Flags: runhidden; Tasks: not firewallpublic
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PhoneDrop"" dir=in action=allow program=""{app}\PhoneDrop.exe"" enable=yes profile=any"; Flags: runhidden; Tasks: firewallpublic
 Filename: "{app}\PhoneDrop.exe"; Description: "Open PhoneDrop now"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
