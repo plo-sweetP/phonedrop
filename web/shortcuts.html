@@ -21,12 +21,17 @@
           If you see a list like <i>Run Shortcut, Create Shortcut…</i>, that's the search; close it, then delete the Repeat step and add it again, and it'll fill in by itself.</div></li>
         <li>Search for <b>Get Contents of URL</b> and tap it.
           Then <b>drag it up</b> so it sits <b>between</b> <i>Repeat with Each</i> and <i>End Repeat</i>.</li>
-        <li>In that action, tap the blue <b>URL</b> and <b>paste</b> your upload link.</li>
+        <li>Shortcuts fills the URL slot with <b>Repeat Item</b> on its own. Swap it for your link:
+          <ul class="sub">
+            <li>Tap the blue <b>Repeat Item</b> right after <i>Get contents of</i>, then press <b>⌫</b> to remove it.</li>
+            <li>Tap the empty slot → <b>Paste</b>. It should now say <i>Get contents of http://…/upload</i>.</li>
+          </ul></li>
         <li>Tap the small arrow <span class="key">›</span> on the action to show more options:
           <ul class="sub">
             <li><b>Method</b> → <b>POST</b></li>
-            <li><b>Request Body</b> → <b>File</b></li>
-            <li>Tap <b>File</b> → choose <b>Repeat Item</b></li>
+            <li><b>Request Body</b> → change <b>JSON</b> to <b>File</b></li>
+            <li>Tap the new <b>File</b> row → choose <b>Repeat Item</b></li>
+            <li>Leave <b>Headers</b> alone.</li>
           </ul></li>
         <li>Tap <b>Done</b>. That's it!</li>
       </ol>

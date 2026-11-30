@@ -80,11 +80,22 @@ Your links look like `http://phonedrop-my-pc.local:8765/s/AbC123…/upload`. The
    If it says *Items*, tap **Items** once (don't type) and pick **Shortcut Input** from the menu.
    If you see a list like *Run Shortcut, Create Shortcut…*, that's the action search: close it, delete the Repeat step, and add it again.
 6. Search for **Get Contents of URL** and tap it. **Drag it up** so it sits between *Repeat with Each* and *End Repeat*.
-7. In that action, tap the blue **URL** and **paste** your upload link.
+7. Shortcuts fills the URL slot with **Repeat Item** on its own. Tap that blue **Repeat Item** right after *Get contents of*, press **⌫** to remove it, then tap the empty slot → **Paste** your upload link.
 8. Tap the small arrow **›** on the action:
    - **Method** → **POST**
-   - **Request Body** → **File**
-   - Tap **File** → choose **Repeat Item**
+   - **Request Body** → change **JSON** to **File**
+   - Tap the new **File** row → choose **Repeat Item**
+   - Leave **Headers** alone.
+
+When it's done, the shortcut looks like this:
+
+```
+Receive … input from Share Sheet
+Repeat with each item in  Shortcut Input
+    Get contents of  http://phonedrop-…/upload
+        Method: POST · Request Body: File → Repeat Item
+End Repeat
+```
 9. Tap **Done**.
 
 Use it: in **Photos**, select items → **Share** → scroll down → **Send to PC via PhoneDrop**.
