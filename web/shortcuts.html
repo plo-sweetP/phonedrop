@@ -3,16 +3,33 @@
       <span class="ico pink">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
       </span>
-      <div><h2>Send from the Photos app</h2><div class="muted small">Adds <b>Send to PC via PhoneDrop</b> to the Share menu</div></div>
+      <div><h2>Send from the Photos app</h2><div class="muted small">Puts <b>Send to PC via PhoneDrop</b> in the Photos Share menu</div></div>
     </div>
-    <ol class="steps">
-      <li>Copy your PhoneDrop address:
-        <button class="copy" type="button" data-copy="{{ADDRESS}}"><span>{{ADDRESS}}</span><em>Copy</em></button>
-        <div id="addrNote"></div></li>
-      <li>Get the shortcut, and paste the address when Shortcuts asks for it.
-        {{SEND_BUTTON}}</li>
-      <li>In <b>Photos</b>, select pictures or videos → <b>Share</b> → <b>Send to PC via PhoneDrop</b>.</li>
-    </ol>
+    {{SEND_FAST}}
+    <details class="guide" open>
+      <summary>Set it up (about 2 minutes)<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
+      <ol class="steps">
+        <li>Tap to copy your <b>upload link</b>. You'll paste it in step 7.
+          <button class="copy" type="button" data-copy="{{UPLOAD}}"><span>{{UPLOAD}}</span><em>Copy</em></button>
+          <div id="addrNote"></div></li>
+        <li>Open the <b>Shortcuts</b> app and tap <span class="key">+</span> in the top-right corner.</li>
+        <li>Tap the name at the top (<i>New Shortcut</i>), choose <b>Rename</b>, and type <b>Send to PC via PhoneDrop</b>.</li>
+        <li>Tap <span class="key">ⓘ</span> at the bottom, turn on <b>Show in Share Sheet</b>, then tap <b>Done</b>.</li>
+        <li>In the search bar at the bottom, type <b>Repeat with Each</b> and tap it.
+          If it says <i>Repeat with each item in <u>Items</u></i>, tap <b>Items</b> and choose <b>Shortcut Input</b>.</li>
+        <li>Search for <b>Get Contents of URL</b> and tap it.
+          Then <b>drag it up</b> so it sits <b>between</b> <i>Repeat with Each</i> and <i>End Repeat</i>.</li>
+        <li>In that action, tap the blue <b>URL</b> and <b>paste</b> your upload link.</li>
+        <li>Tap the small arrow <span class="key">›</span> on the action to show more options:
+          <ul class="sub">
+            <li><b>Method</b> → <b>POST</b></li>
+            <li><b>Request Body</b> → <b>File</b></li>
+            <li>Tap <b>File</b> → choose <b>Repeat Item</b></li>
+          </ul></li>
+        <li>Tap <b>Done</b>. That's it!</li>
+      </ol>
+      <div class="tryit"><b>Try it:</b> open <b>Photos</b>, select some photos or videos, tap <b>Share</b>, scroll down the list below the app icons, and tap <b>Send to PC via PhoneDrop</b>.</div>
+    </details>
   </section>
 
   <section class="card">
@@ -22,10 +39,30 @@
       </span>
       <div><h2>One-tap Sync button</h2><div class="muted small">Sends everything new since the last sync</div></div>
     </div>
-    <ol class="steps">
-      <li>Get the shortcut and paste the same address.
-        {{SYNC_BUTTON}}</li>
-      <li>In the <b>Shortcuts</b> app, press and hold <b>Sync to PC</b> → <b>Share</b> → <b>Add to Home Screen</b>.</li>
-      <li>Tap the new Sync icon any time. Photos the PC already has are skipped.</li>
-    </ol>
+    {{SYNC_FAST}}
+    <details class="guide">
+      <summary>Set it up (about 4 minutes)<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
+      <p class="muted small">You'll paste three links. Come back here to copy each one when a step asks for it.</p>
+      <ol class="steps">
+        <li>In <b>Shortcuts</b>, tap <span class="key">+</span>, tap the name at the top → <b>Rename</b> → <b>Sync to PC</b>.</li>
+        <li>Search for <b>Get Contents of URL</b> and tap it. Tap the blue <b>URL</b> and paste the <b>check link</b>:
+          <button class="copy" type="button" data-copy="{{LASTSYNC}}"><span>{{LASTSYNC}}</span><em>Copy</em></button></li>
+        <li>Search for <b>Get Dates from Input</b> and tap it.</li>
+        <li>Search for <b>Find Photos</b> and tap it. Then:
+          <ul class="sub">
+            <li>Tap <b>Add Filter</b>, and change it to <b>Date Added</b> · <b>is after</b>.</li>
+            <li>Tap the date, then choose the <b>Dates</b> variable from the bar above the keyboard.</li>
+            <li>Set <b>Sort by</b> → <b>Date Added</b>, <b>Order</b> → <b>Oldest First</b>.</li>
+          </ul></li>
+        <li>Search for <b>Repeat with Each</b> and tap it (it repeats over <b>Photos</b>).</li>
+        <li>Search for <b>Get Contents of URL</b>, tap it, and <b>drag it up</b> between <i>Repeat with Each</i> and <i>End Repeat</i>.
+          Paste your <b>upload link</b>:
+          <button class="copy" type="button" data-copy="{{UPLOAD}}"><span>{{UPLOAD}}</span><em>Copy</em></button>
+          Tap <span class="key">›</span> → <b>Method</b> <b>POST</b> → <b>Request Body</b> <b>File</b> → tap <b>File</b> → <b>Repeat Item</b>.</li>
+        <li>Search for <b>Get Contents of URL</b> one more time. Leave it at the very bottom (after <i>End Repeat</i>) and paste the <b>done link</b>:
+          <button class="copy" type="button" data-copy="{{DONE}}"><span>{{DONE}}</span><em>Copy</em></button></li>
+        <li>Tap <b>Done</b>. In your Shortcuts list, press and hold <b>Sync to PC</b> → <b>Share</b> → <b>Add to Home Screen</b>.</li>
+      </ol>
+      <div class="tryit"><b>First sync</b> sends your whole library, which can take a while; keep the phone unlocked and plugged in. After that, it only sends what's new.</div>
+    </details>
   </section>

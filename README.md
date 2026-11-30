@@ -56,40 +56,45 @@ Everything still works, but the address can change. To prevent that, reserve an 
 
 ## iPhone Shortcuts
 
-The PhoneDrop page on your iPhone shows your **PhoneDrop address** (for example `http://phonedrop-my-pc.local:8765/s/AbC123…`) with a Copy button.
-That address is the only thing the Shortcuts need, and it doesn't change.
+**The easiest way: follow the step-by-step guide on the PhoneDrop page on your iPhone.**
+It has **Copy** buttons for the exact links to paste. The same steps are below.
+
+Your links look like `http://phonedrop-my-pc.local:8765/s/AbC123…/upload`. They never change.
 
 ### Send to PC via PhoneDrop (Photos share menu)
 
-Open the **Shortcuts** app → **+**. Name it **Send to PC via PhoneDrop**.
+1. On the PhoneDrop page, tap **Copy** next to your **upload link**.
+2. Open the **Shortcuts** app and tap **+** in the top-right corner.
+3. Tap the name at the top (*New Shortcut*), choose **Rename**, and type **Send to PC via PhoneDrop**.
+4. Tap **ⓘ** at the bottom, turn on **Show in Share Sheet**, then tap **Done**.
+5. In the search bar at the bottom, type **Repeat with Each** and tap it.
+   If it says *Repeat with each item in Items*, tap **Items** and choose **Shortcut Input**.
+6. Search for **Get Contents of URL** and tap it. **Drag it up** so it sits between *Repeat with Each* and *End Repeat*.
+7. In that action, tap the blue **URL** and **paste** your upload link.
+8. Tap the small arrow **›** on the action:
+   - **Method** → **POST**
+   - **Request Body** → **File**
+   - Tap **File** → choose **Repeat Item**
+9. Tap **Done**.
 
-1. Add a **Text** action and paste your PhoneDrop address into it.
-2. Add **Repeat with Each** and set it to repeat with **Shortcut Input**.
-3. Inside the repeat, add **Get Contents of URL**:
-   - URL: the **Text** variable, followed by `/upload`
-   - **Show More** → Method: **POST**
-   - Headers: `X-Filename` = **Repeat Item** (tap the variable and choose **Name**)
-   - Request Body: **File** → **Repeat Item**
-4. After **End Repeat**: **Show Notification** `Sent to your PC ✅`
-5. Tap **ⓘ** (details):
-   - Turn on **Show in Share Sheet** and set the types to **Images** and **Media**.
-   - Set **If there's no input** to **Ask For Photos**, so running it from the Home Screen lets you pick photos.
-
-Use it: in **Photos**, select items → **Share** → **Send to PC via PhoneDrop**.
+Use it: in **Photos**, select items → **Share** → scroll down → **Send to PC via PhoneDrop**.
+Photos are named by the date they were taken, for example `IMG_20260704_183015.jpg`.
 
 ### Sync to PC (one-tap button)
 
-New shortcut, named **Sync to PC**:
+You'll paste three links from the PhoneDrop page: the **check link**, the **upload link**, and the **done link**.
 
-1. **Text**: your PhoneDrop address
-2. **Get Contents of URL**: **Text** + `/last-sync`
-3. **Get Dates from Input**: input is **Contents of URL**
-4. **Find Photos**: filter **Date Added** · **is after** · **Dates**. Sort by **Date Added**, **Oldest First**.
-5. **Repeat with Each** over **Photos**, containing the same **Get Contents of URL** upload action as above.
-6. After **End Repeat**: **Get Contents of URL** **Text** + `/sync-done`, Method **POST**
-7. **Show Notification**: `Sync done ✅`
-
-Then press and hold **Sync to PC** → **Share** → **Add to Home Screen** to get a one-tap Sync icon.
+1. In **Shortcuts**, tap **+**, then tap the name → **Rename** → **Sync to PC**.
+2. Add **Get Contents of URL**, tap **URL**, and paste the **check link**.
+3. Add **Get Dates from Input**.
+4. Add **Find Photos**:
+   - **Add Filter** → **Date Added** · **is after** → tap the date and choose the **Dates** variable.
+   - **Sort by** → **Date Added**, **Order** → **Oldest First**.
+5. Add **Repeat with Each** (it repeats over **Photos**).
+6. Add **Get Contents of URL**, drag it inside the repeat, and paste the **upload link**.
+   Then **›** → Method **POST** → Request Body **File** → **Repeat Item**.
+7. Add one more **Get Contents of URL** at the very bottom (after *End Repeat*) and paste the **done link**.
+8. Tap **Done**. Press and hold **Sync to PC** → **Share** → **Add to Home Screen**.
 
 The first sync sends your whole library, which can take a while; keep the phone unlocked and plugged in.
 If Shortcuts won't accept a variable in the date filter, use **is in the last 30 days**; the PC skips anything it already has.
@@ -98,9 +103,9 @@ If Shortcuts won't accept a variable in the date filter, use **is in the last 30
 
 Build each Shortcut once, then make it shareable:
 
-1. In the shortcut's **ⓘ** → **Setup** tab → **Add Question**. Pick the **Text** action and write the question:
-   *"Paste your PhoneDrop address (shown on the PhoneDrop page on your iPhone)"*.
-2. Replace your own address in the Text action with `paste-your-address-here`, so you don't share yours.
+1. In the shortcut's **ⓘ** → **Setup** tab → **Add Question** for each **Get Contents of URL** action's URL.
+   For example: *"Paste your upload link (from the PhoneDrop page on your iPhone)"*.
+2. Replace your own links with `paste-your-link-here`, so you don't share yours.
 3. **Share** → **Copy iCloud Link**.
 4. Put the links in `SEND_SHORTCUT_LINK` / `SYNC_SHORTCUT_LINK` at the top of `phonedrop.py`.
    The iPhone page then shows **Get shortcut** buttons, and friends never have to build anything.

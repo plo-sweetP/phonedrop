@@ -10,6 +10,7 @@ import hashlib
 import html
 import io
 import json
+import mmap
 import os
 import re
 import secrets
@@ -32,13 +33,12 @@ from icon import draw_icon
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
 SEND_SHORTCUT_LINK = ""
 SYNC_SHORTCUT_LINK = ""
-README_URL = "https://github.com/plo-sweetP/phonedrop#iphone-shortcuts"
 
 if FROZEN:
     # Installed app: code lives in Program Files (read-only); settings go to %APPDATA%.
@@ -200,6 +200,29 @@ def heic_to_jpg(src, dst):
         img.save(dst, "JPEG", **kwargs)
 
 
+def capture_time(path, ext):
+    """When a photo/video was taken (EXIF for photos, the 'mvhd' header for videos), or None."""
+    try:
+        if ext in (".mov", ".mp4", ".m4v"):
+            with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+                i = mm.find(b"mvhd")
+                if i < 0:
+                    return None
+                if mm[i + 4] == 1:  # version 1: 64-bit times
+                    secs = int.from_bytes(mm[i + 8:i + 16], "big")
+                else:
+                    secs = int.from_bytes(mm[i + 8:i + 12], "big")
+                return datetime.fromtimestamp(secs - 2082844800) if secs else None  # 1904 epoch
+        with Image.open(path) as im:
+            exif = im.getexif()
+            value = exif.get_ifd(0x8769).get(36867) or exif.get(306)  # DateTimeOriginal / DateTime
+        if value:
+            return datetime.strptime(str(value).strip("\x00 ")[:19], "%Y:%m:%d %H:%M:%S")
+    except Exception:
+        pass
+    return None
+
+
 def store_upload(rfile, length, filename):
     """Stream the body to a temp file, dedupe, convert, and save it."""
     digest = hashlib.sha1()
@@ -228,7 +251,10 @@ def store_upload(rfile, length, filename):
         stem, given_ext = os.path.splitext(name)
         ext = sniff_ext(head) or given_ext.lower() or ".bin"
         if not stem:
-            stem = datetime.now().strftime("iPhone_%Y%m%d_%H%M%S")
+            # Shortcuts don't send a filename: name it by when it was taken, like the iPhone does.
+            taken = capture_time(tmp, ext)
+            prefix = "VID" if ext in (".mov", ".mp4", ".m4v") else "IMG"
+            stem = (taken or datetime.now()).strftime(prefix + "_%Y%m%d_%H%M%S")
 
         with LOCK:
             if ext == ".heic" and CFG["convert_heic_to_jpg"]:
@@ -427,22 +453,27 @@ def pair_page():
                   ADDRESSES=addresses, FOLDER=esc(SAVE_DIR), VERSION=VERSION)
 
 
-def shortcut_button(link, label):
-    if link:
-        return '<a class="btn wide" href="{}">{}</a>'.format(esc(link), label)
-    return ('<a class="btn wide ghost" href="{}">How to build it (1 minute)</a>'
-            .format(esc(README_URL)))
+def fast_path(link, name):
+    """If a ready-made iCloud Shortcut link is configured, offer it above the manual steps."""
+    if not link:
+        return ""
+    return ('<div class="fast"><a class="btn wide" href="{}">Get &ldquo;{}&rdquo;</a>'
+            '<p>Tap <b>Add Shortcut</b>, and paste the links below when it asks. '
+            'Or build it yourself with the steps below.</p></div>').format(esc(link), name)
 
 
 def phone_page(paired, base):
     local = esc(local_base()) if LOCAL.active else ""
     if not paired:
         return render("phone.html", PC=esc(PC_NAME), SHORTCUTS="", LOCAL=local)
+    address = shortcut_address(base)
     shortcuts = render(
         "shortcuts.html",
-        ADDRESS=esc(shortcut_address(base)),
-        SEND_BUTTON=shortcut_button(SEND_SHORTCUT_LINK, "Get &ldquo;Send to PC via PhoneDrop&rdquo;"),
-        SYNC_BUTTON=shortcut_button(SYNC_SHORTCUT_LINK, "Get &ldquo;Sync to PC&rdquo;"),
+        UPLOAD=esc(address + "/upload"),
+        LASTSYNC=esc(address + "/last-sync"),
+        DONE=esc(address + "/sync-done"),
+        SEND_FAST=fast_path(SEND_SHORTCUT_LINK, "Send to PC via PhoneDrop"),
+        SYNC_FAST=fast_path(SYNC_SHORTCUT_LINK, "Sync to PC"),
     )
     return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts, LOCAL=local)
 
@@ -514,6 +545,10 @@ class Handler(BaseHTTPRequestHandler):
             # CORS so the phone page can test whether the .local name is reachable.
             return self._send(200, json.dumps({"ok": True, "pc": PC_NAME, "version": VERSION}),
                               "application/json", cors=True)
+        if path == "/sync-done":  # GET works too, so the Shortcut needs no Method setting
+            if not authorized:
+                return self._json(403, {"error": "bad token"})
+            return self._mark_synced()
         if path == "/last-sync":
             if not authorized:
                 return self._json(403, {"error": "bad token"})
@@ -568,12 +603,15 @@ class Handler(BaseHTTPRequestHandler):
             print("  {} {}  ({:.1f} MB)".format(mark, result["file"], length / 1e6))
             return self._json(200, result)
         if path == "/sync-done":
-            with LOCK:
-                INDEX["last_sync"] = datetime.now().replace(microsecond=0).isoformat()
-                save_index()
-            print("  sync finished, marked {}".format(INDEX["last_sync"]))
-            return self._send(200, INDEX["last_sync"], "text/plain; charset=utf-8")
+            return self._mark_synced()
         self._json(404, {"error": "not found"})
+
+    def _mark_synced(self):
+        with LOCK:
+            INDEX["last_sync"] = datetime.now().replace(microsecond=0).isoformat()
+            save_index()
+        print("  sync finished, marked {}".format(INDEX["last_sync"]))
+        return self._send(200, INDEX["last_sync"], "text/plain; charset=utf-8")
 
 
 def pair_url():
