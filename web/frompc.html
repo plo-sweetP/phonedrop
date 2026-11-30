@@ -22,7 +22,7 @@
       </div>
       <h2 id="pcTitle">From your PC</h2>
       <div id="pcSub" class="muted">Photos and videos your PC sent you.</div>
-      <button id="pcSaveAll" class="btn wide big" type="button" hidden>Save all to Photos</button>
+      <button id="pcSaveAll" class="btn wide big" type="button" data-pending="{{PENDING}}" hidden>Save all to Photos</button>
       <div id="pcSaveHint" class="muted small" hidden>One tap with the <b>{{GETNAME}}</b> shortcut. First time? Set it up below.</div>
     </section>
 
@@ -42,18 +42,19 @@
         <summary>First time? Set up the one-tap button (about 1 minute)<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
         <div id="pcSetupMsg" class="addr-note warn" hidden>The <b>{{GETNAME}}</b> shortcut isn't set up yet. It takes about a minute, and then saving is one tap.</div>
         <ol class="steps">
-          <li>Tap to copy your <b>pickup link</b>:
-            <button class="copy" type="button" data-copy="{{PENDING}}"><span>{{PENDING}}</span><em>Copy</em></button></li>
           <li>Open <b>Shortcuts</b>, tap <span class="key">+</span>, tap the name at the top → <b>Rename</b> → type exactly <b>{{GETNAME}}</b>.</li>
-          <li>Search <b>Get Contents of URL</b> and tap it. Tap its blue <b>URL</b> → <b>Paste</b>.</li>
+          <li>Tap <span class="key">ⓘ</span> at the bottom, turn on <b>Show in Share Sheet</b>, tap <b>Done</b>. A gray <b>Receive … input</b> block appears at the top. This lets PhoneDrop hand the shortcut your link.</li>
+          <li>Search <b>Get Contents of URL</b> and tap it. Tap its blue <b>URL</b> (delete anything already there) and choose <b>Shortcut Input</b>. No link to paste: PhoneDrop passes it in when you tap the pink button.</li>
           <li>Search <b>Split Text</b> and tap it. Leave it as is (it splits by <i>New Lines</i>).</li>
           <li>Search <b>Repeat with Each</b> and tap it. It repeats over <i>Split Text</i>.</li>
           <li>Search <b>Get Contents of URL</b> again and tap it. Make sure it's <b>inside</b> the repeat (drag it up between <i>Repeat</i> and <i>End Repeat</i> if needed). Its URL should say <b>Repeat Item</b>; that's right, leave it.</li>
           <li>Search <b>Save to Photo Album</b> and tap it. Put it inside the repeat too, right under the second <i>Get Contents of URL</i>.</li>
           <li>Tap <b>Done</b>, come back here, and tap <b>Save all to Photos</b>. The first time, tap <b>Allow</b> when Shortcuts asks for Photos access.</li>
         </ol>
+        <p class="muted small">Your pickup link (PhoneDrop passes this in for you; shown in case you need it):
+          <button class="copy" type="button" data-copy="{{PENDING}}"><span>{{PENDING}}</span><em>Copy</em></button></p>
         <div class="tryit">It should look like this:<br>
-          <code>Get contents of http://…/pending<br>Split Text by New Lines<br>Repeat with each item in Split Text<br>&nbsp;&nbsp;Get contents of Repeat Item<br>&nbsp;&nbsp;Save to Recents<br>End Repeat</code></div>
+          <code>Receive input from Share Sheet<br>Get contents of Shortcut Input<br>Split Text by New Lines<br>Repeat with each item in Split Text<br>&nbsp;&nbsp;Get contents of Repeat Item<br>&nbsp;&nbsp;Save to Recents<br>End Repeat</code></div>
       </details>
       <details class="guide">
         <summary>Or save one at a time (no setup)<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>

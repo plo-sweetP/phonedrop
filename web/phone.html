@@ -211,7 +211,10 @@
     $('pcSaveAll').onclick = () => {
       // Run the "Get from PC" Shortcut, then come back here (x-callback-url).
       const back = location.origin + location.pathname + '?k=' + encodeURIComponent(TOKEN);
+      // The pickup link is passed in as the Shortcut's input, so the shared Shortcut
+      // doesn't need anyone's link inside it (its first URL is just "Shortcut Input").
       location.href = 'shortcuts://x-callback-url/run-shortcut?name=' + encodeURIComponent(pcShortcut) +
+        '&input=text&text=' + encodeURIComponent($('pcSaveAll').dataset.pending) +
         '&x-success=' + encodeURIComponent(back + '&frompc=done') +
         '&x-cancel=' + encodeURIComponent(back + '&frompc=open') +
         '&x-error=' + encodeURIComponent(back + '&frompc=setup');

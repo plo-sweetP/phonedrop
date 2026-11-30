@@ -38,7 +38,7 @@ from outbox import Outbox, send_file
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
