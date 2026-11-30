@@ -74,9 +74,11 @@ Your links look like `http://phonedrop-my-pc.local:8765/s/AbC123…/upload`. The
 1. On the PhoneDrop page, tap **Copy** next to your **upload link**.
 2. Open the **Shortcuts** app and tap **+** in the top-right corner.
 3. Tap the name at the top (*New Shortcut*), choose **Rename**, and type **Send to PC via PhoneDrop**.
-4. Tap **ⓘ** at the bottom, turn on **Show in Share Sheet**, then tap **Done**.
-5. In the search bar at the bottom, type **Repeat with Each** and tap it.
-   If it says *Repeat with each item in Items*, tap **Items** and choose **Shortcut Input**.
+4. Tap **ⓘ** at the bottom (or tap the name at the top → **Details**), turn on **Show in Share Sheet**, then tap **Done**.
+   Check: a gray **Receive … input from Share Sheet** block now appears at the top. *Shortcut Input* only exists once it's there.
+5. In the search bar at the bottom, type **Repeat with Each** and tap it. It should read *Repeat with each item in **Shortcut Input***.
+   If it says *Items*, tap **Items** once (don't type) and pick **Shortcut Input** from the menu.
+   If you see a list like *Run Shortcut, Create Shortcut…*, that's the action search: close it, delete the Repeat step, and add it again.
 6. Search for **Get Contents of URL** and tap it. **Drag it up** so it sits between *Repeat with Each* and *End Repeat*.
 7. In that action, tap the blue **URL** and **paste** your upload link.
 8. Tap the small arrow **›** on the action:
