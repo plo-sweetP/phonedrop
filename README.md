@@ -14,7 +14,7 @@ Files are saved to `Pictures\iPhone Drop` (change `save_folder` in `config.json`
    ```powershell
    python -m pip install -r requirements.txt
    ```
-2. Double-click **`start.bat`**. A browser tab opens with a QR code.
+2. Double-click **`start.bat`**. A browser tab opens with the QR code and a live feed of incoming photos.
 3. When Windows Firewall asks, click **Allow access**.
 4. Make sure your Wi-Fi is set to **Private**: *Settings → Network & Internet → Wi-Fi → (your network) → Private*.
    On a *Public* network, Windows blocks the iPhone from connecting.

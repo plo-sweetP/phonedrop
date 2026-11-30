@@ -4,7 +4,9 @@ Run it, scan the QR code with the iPhone camera, and send files from the
 Safari page or from an iOS Shortcut. HEIC photos are converted to JPG.
 """
 
+import base64
 import hashlib
+import html
 import io
 import json
 import os
@@ -13,14 +15,13 @@ import socket
 import sys
 import tempfile
 import threading
-import time
 import webbrowser
-from datetime import datetime, timezone
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 import pillow_heif
 import qrcode
 
@@ -192,11 +193,17 @@ def store_upload(rfile, length, filename):
 
 # ---------------------------------------------------------------- web
 
+WEB_DIR = APP_DIR / "web"
+PC_NAME = socket.gethostname()
+VIDEO_EXTS = {".mov", ".mp4", ".m4v", ".3gp"}
+_ICON_CACHE = {}
+_THUMB_CACHE = {}
+
+
 def qr_png_data_uri(text):
-    img = qrcode.make(text, box_size=8, border=2)
+    img = qrcode.make(text, box_size=10, border=1)
     buf = io.BytesIO()
     img.save(buf, "PNG")
-    import base64
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
@@ -208,102 +215,147 @@ def phone_url():
     return "{}/?k={}".format(base_url(), CFG["token"])
 
 
-PAGE_STYLE = """
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<style>
-:root{--bg:#f5f5f7;--card:#fff;--text:#1d1d1f;--muted:#6e6e73;--accent:#0071e3;--ok:#1a7f37;--err:#c62828}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#98989d;--accent:#0a84ff;--ok:#30d158;--err:#ff453a}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-main{max-width:640px;margin:0 auto;padding:24px 16px}
-h1{font-size:28px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 8px}
-.muted{color:var(--muted)}.card{background:var(--card);border-radius:14px;padding:18px;margin:14px 0}
-.btn{display:block;width:100%;padding:16px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-size:18px;font-weight:600;text-align:center;cursor:pointer}
-code{background:var(--bg);padding:2px 6px;border-radius:6px;word-break:break-all;font-size:14px}
-ol{padding-left:22px}li{margin:6px 0}
-.bar{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin:10px 0}.bar div{height:100%;width:0;background:var(--accent);transition:width .2s}
-#log{font-size:14px;max-height:260px;overflow:auto}.ok{color:var(--ok)}.err{color:var(--err)}
-img.qr{display:block;margin:12px auto;width:260px;height:260px;image-rendering:pixelated;background:#fff;padding:8px;border-radius:10px}
-</style>"""
+def esc(text):
+    return html.escape(str(text), quote=True)
+
+
+def render(name, **values):
+    page = (WEB_DIR / name).read_text(encoding="utf-8")
+    for key, value in values.items():
+        page = page.replace("{{" + key + "}}", value)
+    return page
+
+
+def make_icon(size):
+    """App icon: violet-to-pink gradient with a white 'send' arrow, drawn at 4x then downscaled."""
+    if size in _ICON_CACHE:
+        return _ICON_CACHE[size]
+    s = size * 4
+    g = Image.linear_gradient("L").resize((s, s))
+    diag = ImageChops.add(g, g.rotate(90), scale=2)  # 0 at top-left -> 255 at bottom-right
+    stops = [(0x6d, 0x5d, 0xfc), (0xb1, 0x4d, 0xff), (0xff, 0x5c, 0xa8)]
+
+    def lut(ch):
+        out = []
+        for i in range(256):
+            t = i / 255 * 2
+            a, b = (stops[0], stops[1]) if t <= 1 else (stops[1], stops[2])
+            t = t if t <= 1 else t - 1
+            out.append(int(a[ch] + (b[ch] - a[ch]) * t))
+        return out
+
+    img = Image.merge("RGB", [diag.point(lut(c)) for c in range(3)])
+    d = ImageDraw.Draw(img)
+    pad, unit = s * 0.2, s * 0.6 / 24
+    w = int(unit * 2.3)
+
+    def P(x, y):
+        return (pad + x * unit, pad + y * unit)
+
+    def stroke(points):
+        pts = [P(x, y) for x, y in points]
+        d.line(pts, fill="white", width=w, joint="curve")
+        for x, y in (pts[0], pts[-1]):
+            d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill="white")
+
+    stroke([(12, 15), (12, 3)])
+    stroke([(7, 8), (12, 3), (17, 8)])
+    stroke([(5, 13), (5, 18), (5.4, 19.5), (6.5, 20.6), (8, 21), (16, 21),
+            (17.5, 20.6), (18.6, 19.5), (19, 18), (19, 13)])
+    img = img.resize((size, size), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    _ICON_CACHE[size] = buf.getvalue()
+    return _ICON_CACHE[size]
+
+
+def received_files():
+    files = []
+    for entry in os.scandir(str(SAVE_DIR)):
+        if entry.is_file() and not entry.name.startswith("."):
+            st = entry.stat()
+            files.append((st.st_mtime, entry.name, st.st_size))
+    files.sort(reverse=True)
+    return files
+
+
+def recent_summary():
+    files = received_files()
+    midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    return {
+        "today": sum(1 for m, _, _ in files if m >= midnight),
+        "total": len(files),
+        "bytes": sum(sz for _, _, sz in files),
+        "files": [{"name": n, "video": os.path.splitext(n)[1].lower() in VIDEO_EXTS}
+                  for _, n, _ in files[:24]],
+    }
+
+
+def thumbnail(name):
+    path = SAVE_DIR / os.path.basename(name)
+    if not path.is_file():
+        return None
+    key = (path.name, path.stat().st_mtime)
+    if key not in _THUMB_CACHE:
+        try:
+            with Image.open(str(path)) as im:
+                im = ImageOps.exif_transpose(im)
+                im.thumbnail((320, 320))
+                buf = io.BytesIO()
+                im.convert("RGB").save(buf, "JPEG", quality=80)
+                _THUMB_CACHE[key] = buf.getvalue()
+        except Exception:
+            return None
+    return _THUMB_CACHE[key]
 
 
 def pair_page():
-    url = phone_url()
-    return """<!doctype html><html><head><meta charset="utf-8"><title>PhoneDrop</title>{style}</head><body><main>
-<h1>PhoneDrop</h1><p class="muted">Saving to <code>{folder}</code></p>
-<div class="card"><p><b>Scan this with your iPhone camera</b> (same Wi-Fi as this PC).</p>
-<img class="qr" src="{qr}" alt="QR code"><p class="muted" style="text-align:center"><code>{url}</code></p></div>
-<div class="card"><b>For the iOS Shortcut</b>
-<p>Upload URL: <code>{base}/upload</code><br>Token: <code>{token}</code></p>
-<p class="muted">The same details are shown on the iPhone page after scanning. Setup steps are in README.md.</p></div>
-<p class="muted">Keep the PhoneDrop window open while sending. If the iPhone can't connect, set this PC's Wi-Fi network to <b>Private</b> and allow Python through the firewall.</p>
-</main></body></html>""".format(style=PAGE_STYLE, folder=SAVE_DIR, qr=qr_png_data_uri(url), url=url,
-                                base=base_url(), token=CFG["token"])
+    return render("pair.html", PC=esc(PC_NAME), QR=qr_png_data_uri(phone_url()),
+                  BASE=esc(base_url()), TOKEN=esc(CFG["token"]), FOLDER=esc(SAVE_DIR))
+
+
+def copy_field(label, value):
+    return ('<div class="field"><label>{0}</label><button class="copy" type="button" data-copy="{1}">'
+            '<span>{1}</span><em>Copy</em></button></div>').format(label, esc(value))
 
 
 def phone_page(show_token):
     if show_token:
-        shortcut_info = """<p>Upload URL:<br><code>{base}/upload</code></p>
-<p>Token:<br><code>{token}</code></p>""".format(base=base_url(), token=CFG["token"])
+        setup = """<details class="card">
+    <summary><span class="ico">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h8l-1 8 9-12h-8z"/></svg>
+    </span>Shortcut setup<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
+    <div class="body">
+      <p class="muted small" style="margin-top:0">Use these in the <b>Send to PC</b> and <b>Sync to PC</b> shortcuts (steps in README.md).</p>
+      {url}{token}{sync}
+    </div>
+  </details>""".format(url=copy_field("Upload URL", base_url() + "/upload"),
+                       token=copy_field("Token", CFG["token"]),
+                       sync=copy_field("Last-sync URL", "{}/last-sync?k={}".format(base_url(), CFG["token"])))
     else:
-        shortcut_info = '<p class="muted">Scan the QR code on your PC again to see the Shortcut details.</p>'
-    return """<!doctype html><html><head><meta charset="utf-8"><title>PhoneDrop</title>{style}</head><body><main>
-<h1>Send to PC</h1><p class="muted">Photos and videos go straight to your PC.</p>
-<div class="card">
-<label class="btn" for="pick">Choose photos &amp; videos</label>
-<input id="pick" type="file" accept="image/*,video/*" multiple hidden>
-<div class="bar"><div id="fill"></div></div><div id="status" class="muted">Ready.</div>
-<div id="log"></div></div>
-
-<h2>Make it one tap</h2>
-<div class="card"><p><b>Home screen:</b> tap Share &rarr; <b>Add to Home Screen</b>. You get a PhoneDrop icon that opens this page.</p>
-<p><b>Share sheet &amp; sync shortcuts:</b> use these values when building the Shortcuts (steps in README.md):</p>
-{shortcut_info}</div>
-
-<script>
-const TOKEN = new URLSearchParams(location.search).get('k') || localStorage.getItem('pd_token') || '';
-if (TOKEN) {{ try {{ localStorage.setItem('pd_token', TOKEN); }} catch (e) {{}} }}
-else {{ document.getElementById('status').textContent = 'Not paired yet: scan the QR code on your PC.'; }}
-const pick = document.getElementById('pick'), fill = document.getElementById('fill'),
-      status = document.getElementById('status'), log = document.getElementById('log');
-function line(text, cls) {{ const d = document.createElement('div'); d.textContent = text; d.className = cls; log.prepend(d); }}
-pick.addEventListener('change', async () => {{
-  const files = [...pick.files]; let done = 0, saved = 0, dup = 0, failed = 0;
-  const total = files.reduce((a, f) => a + f.size, 0); let sent = 0;
-  for (const f of files) {{
-    status.textContent = `Sending ${{done + 1}} of ${{files.length}}: ${{f.name}}`;
-    try {{
-      const r = await fetch('/upload', {{ method: 'POST', body: f,
-        headers: {{ 'X-Token': TOKEN, 'X-Filename': encodeURIComponent(f.name) }} }});
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || r.status);
-      if (j.status === 'duplicate') {{ dup++; line(`${{f.name}}: already on PC`, 'muted'); }}
-      else {{ saved++; line(`${{f.name}} \\u2192 ${{j.file}}`, 'ok'); }}
-    }} catch (e) {{ failed++; line(`${{f.name}}: failed (${{e.message}})`, 'err'); }}
-    done++; sent += f.size; fill.style.width = (total ? 100 * sent / total : 100) + '%';
-  }}
-  status.textContent = `Done: ${{saved}} saved, ${{dup}} already there, ${{failed}} failed.`;
-  pick.value = '';
-}});
-</script></main></body></html>""".format(style=PAGE_STYLE, shortcut_info=shortcut_info)
+        setup = ""
+    return render("phone.html", PC=esc(PC_NAME), SETUP=setup)
 
 
-DENIED_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>PhoneDrop</title>{}</head><body><main>
-<h1>PhoneDrop</h1><div class="card">Scan the QR code shown on your PC to connect.</div></main></body></html>""".format(PAGE_STYLE)
+DENIED_PAGE = """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css">
+<title>PhoneDrop</title></head><body><main><header class="top"><img src="/icon.png" alt=""><div><h1>PhoneDrop</h1></div></header>
+<section class="card hero"><h2>This link has expired</h2><p class="muted">Scan the QR code shown on your PC to connect again.</p></section>
+</main></body></html>"""
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "PhoneDrop/1.0"
+    server_version = "PhoneDrop/1.1"
 
     def log_message(self, fmt, *args):
         pass  # keep the console quiet; uploads are logged explicitly
 
-    def _send(self, code, body, ctype="text/html; charset=utf-8"):
+    def _send(self, code, body, ctype="text/html; charset=utf-8", cache=False):
         data = body.encode("utf-8") if isinstance(body, str) else body
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "max-age=3600" if cache else "no-store")
         self.end_headers()
         self.wfile.write(data)
 
@@ -322,30 +374,46 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if path == "/pair":
-            if not self._is_local():
-                return self._send(403, DENIED_PAGE)
-            return self._send(200, pair_page())
         if path in ("/", "/index.html"):
-            # The page itself carries the token in localStorage, so allow a bare "/"
-            # (home-screen launch); uploads still require the token.
             if self._authorized():
                 return self._send(200, phone_page(show_token=True))
             if "k" in self._query():
                 return self._send(403, DENIED_PAGE)
             return self._send(200, phone_page(show_token=False))
+        if path == "/style.css":
+            return self._send(200, (WEB_DIR / "style.css").read_bytes(), "text/css; charset=utf-8")
+        if path in ("/icon.png", "/apple-touch-icon.png", "/favicon.ico"):
+            return self._send(200, make_icon(180), "image/png", cache=True)
+        if path == "/ping":
+            return self._json(200, {"ok": True, "pc": PC_NAME})
         if path == "/last-sync":
             if not self._authorized():
                 return self._json(403, {"error": "bad token"})
-            # Plain text date the Shortcut can turn into a Date; default = long ago.
+            # Plain-text date the Shortcut turns into a Date; default = long ago.
             return self._send(200, INDEX.get("last_sync") or "2000-01-01T00:00:00",
                               "text/plain; charset=utf-8")
-        if path == "/ping":
-            return self._json(200, {"ok": True})
+
+        # ---- PC-only pages (this computer only, never the phone)
+        if path in ("/pair", "/recent", "/thumb"):
+            if not self._is_local():
+                return self._send(403, DENIED_PAGE)
+            if path == "/pair":
+                return self._send(200, pair_page())
+            if path == "/recent":
+                return self._json(200, recent_summary())
+            data = thumbnail(self._query().get("f", ""))
+            if data is None:
+                return self._send(404, "", "text/plain")
+            return self._send(200, data, "image/jpeg", cache=True)
         self._send(404, "Not found", "text/plain")
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/open-folder":
+            if not self._is_local():
+                return self._json(403, {"error": "forbidden"})
+            os.startfile(str(SAVE_DIR))
+            return self._json(200, {"ok": True})
         if not self._authorized():
             return self._json(403, {"error": "bad token - rescan the QR code"})
         if path == "/upload":

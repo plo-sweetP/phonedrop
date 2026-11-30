@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+<title>PhoneDrop</title>
+</head>
+<body>
+<main class="wide">
+  <header class="top">
+    <img src="/icon.png" alt="">
+    <div><h1>PhoneDrop</h1><div class="sub">AirDrop-style transfers from iPhone to {{PC}}</div></div>
+    <div class="pill on"><span class="dot"></span>Ready to receive</div>
+  </header>
+
+  <div class="split">
+    <div>
+      <section class="card qrwrap">
+        <div class="qr"><img src="{{QR}}" alt="Pairing QR code"></div>
+        <h2 style="margin-top:20px">Scan with your iPhone camera</h2>
+        <p class="muted small" style="margin:4px 0 0">Your phone must be on the same Wi-Fi as this PC.</p>
+      </section>
+
+      <details class="card">
+        <summary><span class="ico">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h8l-1 8 9-12h-8z"/></svg>
+        </span>iOS Shortcut details<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
+        <div class="body">
+          <div class="field"><label>Upload URL</label><code>{{BASE}}/upload</code></div>
+          <div class="field"><label>Token</label><code>{{TOKEN}}</code></div>
+          <p class="muted small">Step-by-step Shortcut instructions are in README.md.</p>
+        </div>
+      </details>
+
+      <section class="card small muted">
+        Can't connect? Set this PC's Wi-Fi to <b>Private</b> (Settings → Network &amp; Internet → Wi-Fi) and allow Python through Windows Firewall.
+      </section>
+    </div>
+
+    <div>
+      <section class="card">
+        <div class="stats">
+          <div class="stat"><b id="sToday">0</b><span>Received today</span></div>
+          <div class="stat"><b id="sTotal">0</b><span>All time</span></div>
+          <div class="stat"><b id="sSize">0 MB</b><span>In folder</span></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="feedhead">
+          <span class="ico green">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
+          </span>
+          <div><h2>Recently received</h2><div class="muted small" title="{{FOLDER}}">{{FOLDER}}</div></div>
+          <button class="btn" id="open">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            Open folder
+          </button>
+        </div>
+        <div id="feed" class="grid"></div>
+        <div id="empty" class="empty">
+          Nothing yet. Photos appear here live as they arrive.
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const feed = document.getElementById('feed'), empty = document.getElementById('empty');
+  let known = new Set(), first = true;
+  const fmt = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.round(b / 1e3) + ' KB';
+
+  document.getElementById('open').onclick = () => fetch('/open-folder', { method: 'POST' });
+
+  async function refresh() {
+    let j;
+    try { j = await (await fetch('/recent', { cache: 'no-store' })).json(); } catch (e) { return; }
+    document.getElementById('sToday').textContent = j.today;
+    document.getElementById('sTotal').textContent = j.total;
+    document.getElementById('sSize').textContent = fmt(j.bytes);
+    empty.style.display = j.files.length ? 'none' : '';
+    const names = j.files.map(f => f.name);
+    if (names.join('|') === [...known].join('|')) return;
+    feed.innerHTML = '';
+    for (const f of j.files) {
+      const t = document.createElement('div');
+      t.className = 'tile ok';
+      if (!first && !known.has(f.name)) t.style.animationDelay = '0s'; else t.style.animation = 'none';
+      t.innerHTML = (f.video
+        ? '<div class="icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3z"/></svg></div><span class="tag">VIDEO</span>'
+        : `<img loading="lazy" src="/thumb?f=${encodeURIComponent(f.name)}" alt="">`) +
+        `<span class="name">${f.name.replace(/[<>&]/g, '')}</span>`;
+      feed.appendChild(t);
+    }
+    known = new Set(names); first = false;
+  }
+  refresh(); setInterval(refresh, 2000);
+})();
+</script>
+</body>
+</html>
