@@ -36,6 +36,14 @@ Send photos and videos from an iPhone to a Windows PC over Wi-Fi, a homemade Air
 Photos are saved to `Pictures\iPhone Drop`. Click **Change…** on the PhoneDrop page to pick another folder.
 Uninstall from *Settings → Apps* like any other app.
 
+### Updates
+
+PhoneDrop checks for new versions on its own (from version 1.3 on).
+When there's an update, it asks *"Install it now?"*. Click **Yes**, then **Yes** again if Windows asks for permission.
+It downloads, checks the file against GitHub's checksum, installs, and restarts by itself. Your settings and pairing are kept.
+
+To update later instead, use the **Update now** banner on the PhoneDrop page, or right-click the tray icon → **Check for updates**.
+
 ## Connect your iPhone
 
 1. Make sure the iPhone is on the **same Wi-Fi** as the PC.
