@@ -77,6 +77,44 @@ def save_index():
     INDEX_PATH.write_text(json.dumps(INDEX), encoding="utf-8")
 
 
+def set_save_folder(folder):
+    """Switch where new files are saved, and remember it in config.json."""
+    global SAVE_DIR, INDEX_PATH, INDEX
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    with LOCK:
+        last_sync = INDEX.get("last_sync")
+        SAVE_DIR, INDEX_PATH = folder, folder / INDEX_NAME
+        INDEX = load_index()
+        # Keep the Sync shortcut's position so it doesn't resend the whole library.
+        if not INDEX.get("last_sync"):
+            INDEX["last_sync"] = last_sync
+        CFG["save_folder"] = str(folder)
+        CONFIG_PATH.write_text(json.dumps(CFG, indent=2), encoding="utf-8")
+    print("  save folder changed to {}".format(folder))
+
+
+DIALOG_LOCK = threading.Lock()
+
+
+def pick_folder_dialog():
+    """Show the native Windows folder picker on this PC. Returns a path or None."""
+    if not DIALOG_LOCK.acquire(blocking=False):
+        return None  # a picker is already open
+    try:
+        import tkinter
+        from tkinter import filedialog
+        root = tkinter.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)  # appear above the browser
+        chosen = filedialog.askdirectory(parent=root, initialdir=str(SAVE_DIR),
+                                         title="Choose where PhoneDrop saves photos and videos")
+        root.destroy()
+        return os.path.normpath(chosen) if chosen else None
+    finally:
+        DIALOG_LOCK.release()
+
+
 def lan_ip():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -286,6 +324,7 @@ def recent_summary():
         "today": sum(1 for m, _, _ in files if m >= midnight),
         "total": len(files),
         "bytes": sum(sz for _, _, sz in files),
+        "folder": str(SAVE_DIR),
         "files": [{"name": n, "video": os.path.splitext(n)[1].lower() in VIDEO_EXTS}
                   for _, n, _ in files[:24]],
     }
@@ -409,6 +448,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/choose-folder":
+            if not self._is_local():
+                return self._json(403, {"error": "forbidden"})
+            chosen = pick_folder_dialog()
+            if chosen:
+                try:
+                    set_save_folder(chosen)
+                except OSError as exc:
+                    return self._json(500, {"error": str(exc)})
+            return self._json(200, {"changed": bool(chosen), "folder": str(SAVE_DIR)})
         if path == "/open-folder":
             if not self._is_local():
                 return self._json(403, {"error": "forbidden"})

@@ -209,5 +209,16 @@ code { font: 13px ui-monospace, "SF Mono", Consolas, monospace; background: var(
 .feedhead { display: flex; align-items: center; gap: 10px; }
 .feedhead .btn { margin-left: auto; white-space: nowrap; flex: none; }
 .feedhead > div { min-width: 0; }
-.feedhead .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.folder {
+  display: flex; align-items: center; gap: 10px; max-width: 100%; margin-top: 6px; padding: 7px 8px 7px 12px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--chip); color: var(--muted);
+  font: 13px/1.2 -apple-system, "Segoe UI", sans-serif; cursor: pointer; transition: border-color .15s, color .15s;
+}
+.folder:hover { border-color: var(--accent-1); color: var(--text); }
+.folder:disabled { cursor: progress; }
+.folder span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.folder em {
+  flex: none; font-style: normal; font-weight: 600; color: #fff; padding: 4px 9px; border-radius: 7px;
+  background: linear-gradient(140deg, var(--accent-1), var(--accent-2));
+}
 .empty { text-align: center; padding: 40px 10px; color: var(--muted); }

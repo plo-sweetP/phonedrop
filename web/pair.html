@@ -53,7 +53,12 @@
           <span class="ico green">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
           </span>
-          <div><h2>Recently received</h2><div class="muted small" title="{{FOLDER}}">{{FOLDER}}</div></div>
+          <div><h2>Recently received</h2>
+            <button class="folder" id="change" type="button" title="Choose a different save folder">
+              <span id="folderPath">{{FOLDER}}</span>
+              <em>Change…</em>
+            </button>
+          </div>
           <button class="btn" id="open">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
             Open folder
@@ -76,12 +81,28 @@
 
   document.getElementById('open').onclick = () => fetch('/open-folder', { method: 'POST' });
 
+  const change = document.getElementById('change'), folderPath = document.getElementById('folderPath');
+  change.onclick = async () => {
+    const label = change.querySelector('em');
+    label.textContent = 'Picking… (check the taskbar)';
+    change.disabled = true;
+    try {
+      const j = await (await fetch('/choose-folder', { method: 'POST' })).json();
+      folderPath.textContent = j.folder;
+      label.textContent = j.changed ? 'Saved ✓' : 'Change…';
+      if (j.changed) { known = new Set(); refresh(); }
+    } catch (e) { label.textContent = 'Change…'; }
+    change.disabled = false;
+    setTimeout(() => { label.textContent = 'Change…'; }, 2000);
+  };
+
   async function refresh() {
     let j;
     try { j = await (await fetch('/recent', { cache: 'no-store' })).json(); } catch (e) { return; }
     document.getElementById('sToday').textContent = j.today;
     document.getElementById('sTotal').textContent = j.total;
     document.getElementById('sSize').textContent = fmt(j.bytes);
+    if (!change.disabled) folderPath.textContent = j.folder;
     empty.style.display = j.files.length ? 'none' : '';
     const names = j.files.map(f => f.name);
     if (names.join('|') === [...known].join('|')) return;
