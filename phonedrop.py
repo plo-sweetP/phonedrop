@@ -32,10 +32,11 @@ import qrcode
 
 from icon import draw_icon
 from updater import Updater
+from winfocus import open_folder_in_front
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -604,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/open-folder":
             if not self._is_local():
                 return self._json(403, {"error": "forbidden"})
-            os.startfile(str(SAVE_DIR))
+            threading.Thread(target=open_folder_in_front, args=(SAVE_DIR,), daemon=True).start()
             return self._json(200, {"ok": True})
         if not authorized:
             return self._json(403, {"error": "bad token - rescan the QR code"})
@@ -665,7 +666,7 @@ def run_tray(server):
 
     menu = pystray.Menu(
         pystray.MenuItem("Open PhoneDrop", lambda *_: webbrowser.open(pair_url()), default=True),
-        pystray.MenuItem("Open photos folder", lambda *_: os.startfile(str(SAVE_DIR))),
+        pystray.MenuItem("Open photos folder", lambda *_: open_folder_in_front(SAVE_DIR)),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(lambda _: "Update to {}".format(UPDATER.latest),
                          lambda *_: UPDATER.install_async() if FROZEN else webbrowser.open(UPDATER.page_url),
