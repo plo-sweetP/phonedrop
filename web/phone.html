@@ -125,18 +125,42 @@
     $('pick').disabled = true;
   }
 
-  // Copy buttons. On plain http the Clipboard API is unavailable, so fall back to execCommand.
-  document.querySelectorAll('.copy').forEach(btn => btn.addEventListener('click', () => {
-    const text = btn.dataset.copy;
-    const done = () => { btn.classList.add('copied'); btn.querySelector('em').textContent = 'Copied';
-      setTimeout(() => { btn.classList.remove('copied'); btn.querySelector('em').textContent = 'Copy'; }, 1600); };
-    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done); return; }
-    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta);
-    const range = document.createRange(); range.selectNodeContents(ta);
-    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); ta.setSelectionRange(0, text.length);
-    try { document.execCommand('copy'); done(); } catch (e) {}
+  // Copy buttons. On plain http Safari has no Clipboard API, so use the textarea + execCommand
+  // technique that works on iOS (same approach as clipboard.js), and only say "Copied" if it worked.
+  function legacyCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');                 // no keyboard pops up
+    ta.style.cssText = 'position:absolute;left:-9999px;margin:0;padding:0;border:0;font-size:12pt';  // 12pt: no iOS zoom
+    ta.style.top = (window.pageYOffset || document.documentElement.scrollTop) + 'px';         // no scroll jump
+    document.body.appendChild(ta);
+    ta.removeAttribute('readonly'); ta.select(); ta.setSelectionRange(0, text.length); ta.setAttribute('readonly', '');
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
     ta.remove();
+    const sel = window.getSelection(); if (sel) sel.removeAllRanges();
+    return ok;
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext)
+      return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text));
+    return Promise.resolve(legacyCopy(text));
+  }
+  document.querySelectorAll('.copy').forEach(btn => btn.addEventListener('click', async () => {
+    const text = btn.dataset.copy, label = btn.querySelector('em');
+    const ok = await copyText(text);
+    clearTimeout(btn._t);
+    if (ok) {
+      btn.classList.add('copied'); label.textContent = 'Copied ✓';
+      btn._t = setTimeout(() => { btn.classList.remove('copied'); label.textContent = 'Copy'; }, 2000);
+      return;
+    }
+    // Couldn't copy automatically: select the link on screen so press-and-hold → Copy works.
+    const span = btn.querySelector('span');
+    const r = document.createRange(); r.selectNodeContents(span);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    label.textContent = 'Hold to copy';
+    btn._t = setTimeout(() => { label.textContent = 'Copy'; }, 4000);
   }));
 
   // A: "Add to Home Screen" helper. Only on iPhone/iPad Safari, only before it's installed.
