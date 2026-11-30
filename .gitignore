@@ -1,0 +1,5 @@
+# holds your private pairing token
+config.json
+__pycache__/
+*.pyc
+.venv/
