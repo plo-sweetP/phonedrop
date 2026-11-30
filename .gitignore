@@ -1,5 +1,12 @@
 # holds your private pairing token
 config.json
+phonedrop.log
 __pycache__/
 *.pyc
 .venv/
+
+# build output
+build/
+dist/
+*.spec
+packaging/phonedrop.ico

@@ -182,6 +182,57 @@ ol.steps li::before {
 }
 code { font: 13px ui-monospace, "SF Mono", Consolas, monospace; background: var(--chip); padding: 2px 6px; border-radius: 6px; }
 
+/* ---------- card header + wide buttons */
+.cardhead { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.cardhead h2 { margin: 0; }
+a.btn { text-decoration: none; }
+.btn.wide { display: flex; justify-content: center; width: 100%; margin-top: 10px; padding: 14px 16px; font-size: 15px; text-align: center; }
+ol.steps .copy { margin-top: 8px; }
+.key {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 8px;
+  background: var(--chip); border: 1px solid var(--line); font-weight: 600; font-size: 14px; white-space: nowrap; vertical-align: 1px;
+}
+.key svg { color: var(--accent-1); }
+
+/* ---------- A: Add-to-Home-Screen bar and sheet */
+body.has-a2hs main { padding-bottom: calc(env(safe-area-inset-bottom) + 110px); }
+.a2hs {
+  position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 20;
+  max-width: 536px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px;
+  border-radius: 20px; background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
+  animation: rise .45s cubic-bezier(.2, .9, .3, 1.2) both .6s;
+}
+.a2hs[hidden], .sheet[hidden] { display: none; }
+.a2hs img { width: 40px; height: 40px; border-radius: 10px; }
+.a2hs-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; line-height: 1.25; }
+.a2hs-text span { color: var(--muted); font-size: 13px; }
+.a2hs .btn { flex: none; padding: 10px 14px; }
+.a2hs .x { flex: none; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--chip); color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
+@keyframes rise { from { transform: translateY(140%); opacity: 0; } }
+
+.sheet {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(8, 6, 20, 0); transition: background .25s;
+}
+.sheet.open { background: rgba(8, 6, 20, .55); }
+.sheet-panel {
+  width: 100%; max-width: 560px; margin: 0 8px calc(env(safe-area-inset-bottom) + 70px); padding: 10px 22px 22px;
+  border-radius: 28px; background: var(--bg); border: 1px solid var(--card-border); box-shadow: var(--shadow);
+  transform: translateY(110%); transition: transform .3s cubic-bezier(.2, .9, .3, 1.1);
+}
+.sheet.open .sheet-panel { transform: none; }
+.sheet-grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 14px; }
+.sheet-app { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.sheet-app img { width: 64px; height: 64px; border-radius: 15px; box-shadow: 0 12px 26px -10px rgba(130, 70, 255, .8); }
+.sheet h2 { text-align: center; font-size: 21px; letter-spacing: -.02em; margin: 10px 0 4px; }
+.pointer {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 14px); margin-left: -17px; color: #fff;
+  opacity: 0; transition: opacity .3s .2s; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5));
+}
+.sheet.open .pointer { opacity: 1; animation: nudge 1.1s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(8px); } }
+
 /* ---------- PC pair page */
 .split { display: grid; grid-template-columns: 380px 1fr; gap: 18px; align-items: start; }
 @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }

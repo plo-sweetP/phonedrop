@@ -47,21 +47,34 @@
 
   <section id="queue" class="grid"></section>
 
-  {{SETUP}}
-
-  <details class="card">
-    <summary><span class="ico pink">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 18h.01"/></svg>
-    </span>Add PhoneDrop to Home Screen<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
-    <div class="body">
-      <ol class="steps">
-        <li>Tap the <b>Share</b> button in Safari.</li>
-        <li>Scroll down and choose <b>Add to Home Screen</b>.</li>
-        <li>Tap <b>Add</b>. PhoneDrop now opens like an app.</li>
-      </ol>
-    </div>
-  </details>
+{{SHORTCUTS}}
 </main>
+
+<!-- A: guided "Add to Home Screen" (iOS doesn't let pages add themselves) -->
+<div id="a2hs" class="a2hs" hidden>
+  <img src="/icon.png" alt="">
+  <div class="a2hs-text"><b>Get the PhoneDrop app</b><span>Add it to your Home Screen</span></div>
+  <button id="a2hsShow" class="btn" type="button">Show me</button>
+  <button id="a2hsClose" class="x" type="button" aria-label="Dismiss">&times;</button>
+</div>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-panel">
+    <div class="sheet-grab"></div>
+    <div class="sheet-app"><img src="/icon.png" alt=""><span>PhoneDrop</span></div>
+    <h2>Add to Home Screen</h2>
+    <ol class="steps">
+      <li>Tap <span class="key"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> Share</span> in Safari's toolbar below.
+        <div class="muted small">On iOS 26, tap <span class="key">•••</span> first, then Share.</div></li>
+      <li>Scroll down and tap <span class="key"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg> Add to Home Screen</span></li>
+      <li>Tap <b>Add</b>. PhoneDrop now opens full-screen like an app.</li>
+    </ol>
+    <button id="sheetDone" class="btn wide" type="button">Got it</button>
+  </div>
+  <div class="pointer" aria-hidden="true">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/><path d="m5 13 7 7 7-7"/></svg>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -101,6 +114,27 @@
     try { document.execCommand('copy'); done(); } catch (e) {}
     ta.remove();
   }));
+
+  // A: "Add to Home Screen" helper. Only on iPhone/iPad Safari, only before it's installed.
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  let snoozed = false;
+  try { snoozed = Date.now() < +(localStorage.getItem('pd_a2hs_snooze') || 0); } catch (e) {}
+  const bar = $('a2hs'), sheet = $('sheet');
+  if (TOKEN && !standalone && ((isIOS && !snoozed) || qs.has('a2hs'))) {
+    bar.hidden = false;
+    document.body.classList.add('has-a2hs');
+  }
+  const openSheet = () => { sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add('open')); };
+  const closeSheet = () => { sheet.classList.remove('open'); setTimeout(() => { sheet.hidden = true; }, 250); };
+  $('a2hsShow').onclick = openSheet;
+  if (qs.get('a2hs') === 'open') openSheet();  // preview helper
+  $('sheetDone').onclick = closeSheet;
+  sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
+  $('a2hsClose').onclick = () => {
+    bar.hidden = true; document.body.classList.remove('has-a2hs');
+    try { localStorage.setItem('pd_a2hs_snooze', Date.now() + 7 * 864e5); } catch (e) {}  // hide for a week
+  };
 
   const fmt = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
   const CIRC = 2 * Math.PI * 16;

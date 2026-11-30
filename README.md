@@ -1,81 +1,86 @@
 # PhoneDrop
 
 Send photos and videos from an iPhone to a Windows PC over Wi-Fi, a homemade AirDrop.
-HEIC photos are converted to JPG automatically. Videos are saved as-is (MOV/MP4).
-Files already on the PC are detected and skipped, so sending the same photo twice is harmless.
 
-Files are saved to `Pictures\iPhone Drop` (change `save_folder` in `config.json`).
-
----
-
-## 1. PC setup (once)
-
-1. Install the requirements:
-   ```powershell
-   python -m pip install -r requirements.txt
-   ```
-2. Double-click **`start.bat`**. A browser tab opens with the QR code and a live feed of incoming photos.
-3. When Windows Firewall asks, click **Allow access**.
-4. Make sure your Wi-Fi is set to **Private**: *Settings → Network & Internet → Wi-Fi → (your network) → Private*.
-   On a *Public* network, Windows blocks the iPhone from connecting.
-
-**Optional: start automatically at login**, with no window:
-```powershell
-powershell -ExecutionPolicy Bypass -File install_startup.ps1
-```
-After that, open <http://localhost:8765/pair> any time to see the QR code. Undo it with `install_startup.ps1 -Remove`.
-
-## 2. iPhone pairing (once)
-
-1. Open the **Camera**, point it at the QR code, and tap the link.
-2. The "Send to PC" page opens. Tap **Choose photos & videos** to send right away.
-3. Tap **Share → Add to Home Screen** to get a PhoneDrop app icon.
-
-The page also shows your **Upload URL** and **Token**. You need them for the Shortcuts below.
+- HEIC photos are converted to JPG automatically. Videos are saved as-is (MOV/MP4).
+- Files the PC already has are skipped, so sending something twice is harmless.
+- Works from Safari, from the **Photos share menu**, or with a **one-tap Sync** button.
 
 ---
 
-## 3. Shortcut: "Send to PC" from the share sheet
+## Install on Windows
 
-This adds **Send to PC** to the share menu in Photos, the same place AirDrop appears.
+1. Go to **[Releases](https://github.com/plo-sweetP/phonedrop/releases/latest)** and download `PhoneDrop-Setup-x.y.z.exe`.
+2. Run it. If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**.
+   This appears because the installer isn't code-signed.
+3. Keep the default options:
+   - **Start PhoneDrop automatically when I sign in**
+   - **Also allow on Wi-Fi networks set to Public**: this lets your iPhone connect even if Windows marked your home Wi-Fi as Public.
+4. PhoneDrop opens with a QR code and sits in the **system tray** (bottom-right, near the clock).
+   Click the tray icon to show the QR code again. Right-click it for *Open photos folder* or *Quit*.
 
-Open the **Shortcuts** app → **+** → name it **Send to PC**, then add:
+Photos are saved to `Pictures\iPhone Drop`. Click **Change…** on the PhoneDrop page to pick another folder.
+Uninstall from *Settings → Apps* like any other app.
 
-1. Tap the **ⓘ** (details) → turn on **Show in Share Sheet**. Set the share sheet types to **Images** and **Media**.
+## Connect your iPhone
+
+1. Make sure the iPhone is on the **same Wi-Fi** as the PC.
+2. Open the **Camera**, point it at the QR code, and tap the link.
+3. Tap the big button to send photos and videos.
+4. Tap **Show me** on the bar at the bottom to add PhoneDrop to your Home Screen, so it opens like an app.
+
+---
+
+## iPhone Shortcuts
+
+The PhoneDrop page on your iPhone shows your **PhoneDrop address** (for example `http://10.0.0.55:8765/s/AbC123…`) with a Copy button.
+That address is the only thing the Shortcuts need.
+
+### Send to PC via PhoneDrop (Photos share menu)
+
+Open the **Shortcuts** app → **+**. Name it **Send to PC via PhoneDrop**.
+
+1. Add a **Text** action and paste your PhoneDrop address into it.
 2. Add **Repeat with Each** and set it to repeat with **Shortcut Input**.
 3. Inside the repeat, add **Get Contents of URL**:
-   - URL: your **Upload URL**, e.g. `http://10.0.0.55:8765/upload`
-   - Tap **Show More**: Method **POST**
-   - Headers:
-     - `X-Token` = your **Token**
-     - `X-Filename` = **Repeat Item** (tap the variable and choose **Name**)
+   - URL: the **Text** variable, followed by `/upload`
+   - **Show More** → Method: **POST**
+   - Headers: `X-Filename` = **Repeat Item** (tap the variable and choose **Name**)
    - Request Body: **File** → **Repeat Item**
-4. After **End Repeat**, add **Show Notification** with the text `Sent to PC ✅`.
+4. After **End Repeat**: **Show Notification** `Sent to your PC ✅`
+5. Tap **ⓘ** (details):
+   - Turn on **Show in Share Sheet** and set the types to **Images** and **Media**.
+   - Set **If there's no input** to **Ask For Photos**, so running it from the Home Screen lets you pick photos.
 
-To use it: in Photos, select pictures → **Share** → **Send to PC**.
+Use it: in **Photos**, select items → **Share** → **Send to PC via PhoneDrop**.
 
-## 4. Shortcut: "Sync to PC" (everything new since last time)
-
-One tap sends every photo and video added since the last sync.
+### Sync to PC (one-tap button)
 
 New shortcut, named **Sync to PC**:
 
-1. **Get Contents of URL**: `http://10.0.0.55:8765/last-sync?k=YOUR_TOKEN` (method GET)
-2. **Get Dates from Input**, with **Contents of URL** as input
-3. **Find Photos**:
-   - Add filter **Date Added** · **is after** · **Dates** (the variable from step 2)
-   - Sort by **Date Added**, **Oldest First**
-4. **Repeat with Each** over the **Photos**, containing the same **Get Contents of URL** upload action as in Section 3.
-5. After **End Repeat**: **Get Contents of URL** `http://10.0.0.55:8765/sync-done`, method **POST**, header `X-Token` = your token
-6. **Show Notification**: `Sync to PC done ✅`
+1. **Text**: your PhoneDrop address
+2. **Get Contents of URL**: **Text** + `/last-sync`
+3. **Get Dates from Input**: input is **Contents of URL**
+4. **Find Photos**: filter **Date Added** · **is after** · **Dates**. Sort by **Date Added**, **Oldest First**.
+5. **Repeat with Each** over **Photos**, containing the same **Get Contents of URL** upload action as above.
+6. After **End Repeat**: **Get Contents of URL** **Text** + `/sync-done`, Method **POST**
+7. **Show Notification**: `Sync done ✅`
 
-The first run sends your **whole library**. That can take a long time over Wi-Fi, so keep the phone unlocked and plugged in.
-For a very large library, a faster first copy is a USB cable plus the Windows **Photos** app's *Import*. After that, use Sync to PC.
+Then press and hold **Sync to PC** → **Share** → **Add to Home Screen** to get a one-tap Sync icon.
 
-If Shortcuts won't let you put a variable into the date filter, use **Date Added · is in the last · 30 days** instead.
-The PC skips anything it already has.
+The first sync sends your whole library, which can take a while; keep the phone unlocked and plugged in.
+If Shortcuts won't accept a variable in the date filter, use **is in the last 30 days**; the PC skips anything it already has.
 
-Tip: make Sync run by itself with **Shortcuts → Automation → Time of Day** (for example nightly while charging) or **When connecting to Wi-Fi** (your home network).
+### Sharing the Shortcuts with friends (one-time, optional)
+
+Build each Shortcut once, then make it shareable:
+
+1. In the shortcut's **ⓘ** → **Setup** tab → **Add Question**. Pick the **Text** action and write the question:
+   *"Paste your PhoneDrop address (shown on the PhoneDrop page on your iPhone)"*.
+2. Replace your own address in the Text action with `paste-your-address-here`, so you don't share yours.
+3. **Share** → **Copy iCloud Link**.
+4. Put the links in `SEND_SHORTCUT_LINK` / `SYNC_SHORTCUT_LINK` at the top of `phonedrop.py`.
+   The iPhone page then shows **Get shortcut** buttons, and friends never have to build anything.
 
 ---
 
@@ -83,7 +88,33 @@ Tip: make Sync run by itself with **Shortcuts → Automation → Time of Day** (
 
 | Problem | Fix |
 |---|---|
-| iPhone page won't load | Same Wi-Fi on both? PC network set to **Private**? Is PhoneDrop running? |
-| Worked before, now fails | Your PC's IP address may have changed. Rescan the QR code and update the URL in the Shortcuts. To stop it changing, reserve the IP for your PC in your router settings. |
-| "bad token" | Rescan the QR code. The token is stored in `config.json`. Delete that file to create a new one. |
-| HEIC stays HEIC | Conversion failed for that file. The original is kept. Check the PhoneDrop window for the error. |
+| iPhone page won't load | Same Wi-Fi on both? Is PhoneDrop in the tray? If you installed without the *Public networks* option, set your Wi-Fi to **Private** in *Settings → Network & Internet*. |
+| Worked before, now fails | Your PC's IP address changed. Rescan the QR code and update the address in your Shortcuts. To stop it changing, reserve an IP for the PC in your router settings. |
+| "This link has expired" / "bad token" | Rescan the QR code. |
+| HEIC stays HEIC | Conversion failed for that file, so the original was kept. |
+
+**Do I need to set my network to Private?** Not if you used the installer with the *Public networks* option, which is on by default.
+Windows Firewall blocks incoming connections on Public networks unless an app has a rule, and the installer adds that rule for PhoneDrop only.
+Uploads always require your private token, and the QR page and photo previews only open on the PC itself.
+
+---
+
+## For developers
+
+Run from source (Python 3.7+):
+
+```powershell
+.\start.bat
+```
+
+Build the installer locally (needs [Inno Setup](https://jrsoftware.org/isinfo.php): `winget install JRSoftware.InnoSetup`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+Publish a release: bump `VERSION` in `phonedrop.py`, then push a tag. GitHub Actions builds the installer and attaches it to the release.
+
+```powershell
+git tag v1.0.1; git push origin v1.0.1
+```

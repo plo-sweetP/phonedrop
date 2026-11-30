@@ -21,14 +21,34 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from PIL import Image, ImageChops, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 import pillow_heif
 import qrcode
 
+from icon import draw_icon
+
 pillow_heif.register_heif_opener()
 
-APP_DIR = Path(__file__).resolve().parent
-CONFIG_PATH = APP_DIR / "config.json"
+VERSION = "1.0.0"
+FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
+
+# iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
+SEND_SHORTCUT_LINK = ""
+SYNC_SHORTCUT_LINK = ""
+README_URL = "https://github.com/plo-sweetP/phonedrop#iphone-shortcuts"
+
+if FROZEN:
+    # Installed app: code lives in Program Files (read-only); settings go to %APPDATA%.
+    APP_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    DATA_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "PhoneDrop"
+else:
+    APP_DIR = Path(__file__).resolve().parent
+    DATA_DIR = APP_DIR
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+CONFIG_PATH = DATA_DIR / "config.json"
+
+if sys.stdout is None:  # windowed .exe has no console; log to a file instead
+    sys.stdout = sys.stderr = open(str(DATA_DIR / "phonedrop.log"), "a", encoding="utf-8", buffering=1)
 DEFAULT_CONFIG = {
     "port": 8765,
     "save_folder": str(Path.home() / "Pictures" / "iPhone Drop"),
@@ -265,46 +285,16 @@ def render(name, **values):
 
 
 def make_icon(size):
-    """App icon: violet-to-pink gradient with a white 'send' arrow, drawn at 4x then downscaled."""
-    if size in _ICON_CACHE:
-        return _ICON_CACHE[size]
-    s = size * 4
-    g = Image.linear_gradient("L").resize((s, s))
-    diag = ImageChops.add(g, g.rotate(90), scale=2)  # 0 at top-left -> 255 at bottom-right
-    stops = [(0x6d, 0x5d, 0xfc), (0xb1, 0x4d, 0xff), (0xff, 0x5c, 0xa8)]
-
-    def lut(ch):
-        out = []
-        for i in range(256):
-            t = i / 255 * 2
-            a, b = (stops[0], stops[1]) if t <= 1 else (stops[1], stops[2])
-            t = t if t <= 1 else t - 1
-            out.append(int(a[ch] + (b[ch] - a[ch]) * t))
-        return out
-
-    img = Image.merge("RGB", [diag.point(lut(c)) for c in range(3)])
-    d = ImageDraw.Draw(img)
-    pad, unit = s * 0.2, s * 0.6 / 24
-    w = int(unit * 2.3)
-
-    def P(x, y):
-        return (pad + x * unit, pad + y * unit)
-
-    def stroke(points):
-        pts = [P(x, y) for x, y in points]
-        d.line(pts, fill="white", width=w, joint="curve")
-        for x, y in (pts[0], pts[-1]):
-            d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill="white")
-
-    stroke([(12, 15), (12, 3)])
-    stroke([(7, 8), (12, 3), (17, 8)])
-    stroke([(5, 13), (5, 18), (5.4, 19.5), (6.5, 20.6), (8, 21), (16, 21),
-            (17.5, 20.6), (18.6, 19.5), (19, 18), (19, 13)])
-    img = img.resize((size, size), Image.LANCZOS)
-    buf = io.BytesIO()
-    img.save(buf, "PNG")
-    _ICON_CACHE[size] = buf.getvalue()
+    if size not in _ICON_CACHE:
+        buf = io.BytesIO()
+        draw_icon(size).convert("RGB").save(buf, "PNG")  # iOS rounds the corners itself
+        _ICON_CACHE[size] = buf.getvalue()
     return _ICON_CACHE[size]
+
+
+def shortcut_address():
+    """The single value the iOS Shortcuts need: server address + token."""
+    return "{}/s/{}".format(base_url(), CFG["token"])
 
 
 def received_files():
@@ -350,30 +340,26 @@ def thumbnail(name):
 
 def pair_page():
     return render("pair.html", PC=esc(PC_NAME), QR=qr_png_data_uri(phone_url()),
-                  BASE=esc(base_url()), TOKEN=esc(CFG["token"]), FOLDER=esc(SAVE_DIR))
+                  ADDRESS=esc(shortcut_address()), FOLDER=esc(SAVE_DIR), VERSION=VERSION)
 
 
-def copy_field(label, value):
-    return ('<div class="field"><label>{0}</label><button class="copy" type="button" data-copy="{1}">'
-            '<span>{1}</span><em>Copy</em></button></div>').format(label, esc(value))
+def shortcut_button(link, label):
+    if link:
+        return '<a class="btn wide" href="{}">{}</a>'.format(esc(link), label)
+    return ('<a class="btn wide ghost" href="{}">How to build it (1 minute)</a>'
+            .format(esc(README_URL)))
 
 
-def phone_page(show_token):
-    if show_token:
-        setup = """<details class="card">
-    <summary><span class="ico">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h8l-1 8 9-12h-8z"/></svg>
-    </span>Shortcut setup<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
-    <div class="body">
-      <p class="muted small" style="margin-top:0">Use these in the <b>Send to PC</b> and <b>Sync to PC</b> shortcuts (steps in README.md).</p>
-      {url}{token}{sync}
-    </div>
-  </details>""".format(url=copy_field("Upload URL", base_url() + "/upload"),
-                       token=copy_field("Token", CFG["token"]),
-                       sync=copy_field("Last-sync URL", "{}/last-sync?k={}".format(base_url(), CFG["token"])))
-    else:
-        setup = ""
-    return render("phone.html", PC=esc(PC_NAME), SETUP=setup)
+def phone_page(paired):
+    if not paired:
+        return render("phone.html", PC=esc(PC_NAME), SHORTCUTS="")
+    shortcuts = render(
+        "shortcuts.html",
+        ADDRESS=esc(shortcut_address()),
+        SEND_BUTTON=shortcut_button(SEND_SHORTCUT_LINK, "Get &ldquo;Send to PC via PhoneDrop&rdquo;"),
+        SYNC_BUTTON=shortcut_button(SYNC_SHORTCUT_LINK, "Get &ldquo;Sync to PC&rdquo;"),
+    )
+    return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts)
 
 
 DENIED_PAGE = """<!doctype html><html><head><meta charset="utf-8">
@@ -384,7 +370,7 @@ DENIED_PAGE = """<!doctype html><html><head><meta charset="utf-8">
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "PhoneDrop/1.1"
+    server_version = "PhoneDrop/" + VERSION
 
     def log_message(self, fmt, *args):
         pass  # keep the console quiet; uploads are logged explicitly
@@ -404,29 +390,36 @@ class Handler(BaseHTTPRequestHandler):
     def _query(self):
         return {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
 
-    def _authorized(self):
+    def _route(self):
+        """Return (path, authorized). Shortcuts use /s/<token>/<action>; the web page uses a header."""
+        path = urlparse(self.path).path
+        if path.startswith("/s/"):
+            parts = path.split("/", 3)  # ['', 's', token, rest]
+            token = parts[2] if len(parts) > 2 else ""
+            rest = "/" + (parts[3] if len(parts) > 3 else "")
+            return rest, secrets.compare_digest(token, CFG["token"])
         token = self.headers.get("X-Token") or self._query().get("k") or ""
-        return secrets.compare_digest(token, CFG["token"])
+        return path, secrets.compare_digest(token, CFG["token"])
 
     def _is_local(self):
         return self.client_address[0] in ("127.0.0.1", "::1")
 
     def do_GET(self):
-        path = urlparse(self.path).path
+        path, authorized = self._route()
         if path in ("/", "/index.html"):
-            if self._authorized():
-                return self._send(200, phone_page(show_token=True))
-            if "k" in self._query():
+            if authorized:
+                return self._send(200, phone_page(paired=True))
+            if "k" in self._query() or self.path.startswith("/s/"):
                 return self._send(403, DENIED_PAGE)
-            return self._send(200, phone_page(show_token=False))
+            return self._send(200, phone_page(paired=False))
         if path == "/style.css":
             return self._send(200, (WEB_DIR / "style.css").read_bytes(), "text/css; charset=utf-8")
         if path in ("/icon.png", "/apple-touch-icon.png", "/favicon.ico"):
             return self._send(200, make_icon(180), "image/png", cache=True)
         if path == "/ping":
-            return self._json(200, {"ok": True, "pc": PC_NAME})
+            return self._json(200, {"ok": True, "pc": PC_NAME, "version": VERSION})
         if path == "/last-sync":
-            if not self._authorized():
+            if not authorized:
                 return self._json(403, {"error": "bad token"})
             # Plain-text date the Shortcut turns into a Date; default = long ago.
             return self._send(200, INDEX.get("last_sync") or "2000-01-01T00:00:00",
@@ -447,7 +440,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, "Not found", "text/plain")
 
     def do_POST(self):
-        path = urlparse(self.path).path
+        path, authorized = self._route()
         if path == "/choose-folder":
             if not self._is_local():
                 return self._json(403, {"error": "forbidden"})
@@ -463,7 +456,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(403, {"error": "forbidden"})
             os.startfile(str(SAVE_DIR))
             return self._json(200, {"ok": True})
-        if not self._authorized():
+        if not authorized:
             return self._json(403, {"error": "bad token - rescan the QR code"})
         if path == "/upload":
             length = int(self.headers.get("Content-Length") or 0)
@@ -487,23 +480,58 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
 
+def pair_url():
+    return "http://localhost:{}/pair".format(CFG["port"])
+
+
+def run_tray(server):
+    """Show a system-tray icon. Returns False if pystray isn't available."""
+    try:
+        import pystray
+    except ImportError:
+        return False
+
+    def quit_app(icon, _item):
+        icon.stop()
+        server.shutdown()
+
+    menu = pystray.Menu(
+        pystray.MenuItem("Open PhoneDrop", lambda *_: webbrowser.open(pair_url()), default=True),
+        pystray.MenuItem("Open photos folder", lambda *_: os.startfile(str(SAVE_DIR))),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Quit PhoneDrop", quit_app),
+    )
+    pystray.Icon("PhoneDrop", draw_icon(64, rounded=True), "PhoneDrop - ready to receive", menu).run()
+    return True
+
+
 def main():
     port = CFG["port"]
     try:
         server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     except OSError:
+        # Already running (e.g. started with Windows): just show its page.
         print("Port {} is busy - PhoneDrop may already be running.".format(port))
-        webbrowser.open("http://localhost:{}/pair".format(port))
+        webbrowser.open(pair_url())
         return
-    print("PhoneDrop is running.")
+    print("PhoneDrop {} is running.".format(VERSION))
     print("  Phone page : {}".format(phone_url()))
     print("  Saving to  : {}".format(SAVE_DIR))
-    print("  Pair page  : http://localhost:{}/pair  (QR code)".format(port))
-    print("Close this window to stop.\n")
+    print("  Pair page  : {}  (QR code)".format(pair_url()))
+    print("Close this window (or Quit from the tray icon) to stop.\n")
     if "--no-browser" not in sys.argv:
-        threading.Timer(0.8, webbrowser.open, ["http://localhost:{}/pair".format(port)]).start()
+        threading.Timer(0.8, webbrowser.open, [pair_url()]).start()
+
+    if "--no-tray" in sys.argv:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        return
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        server.serve_forever()
+        if not run_tray(server):
+            threading.Event().wait()  # no tray available: run until the window is closed
     except KeyboardInterrupt:
         pass
 

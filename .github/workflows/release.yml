@@ -1,0 +1,49 @@
+name: Build installer
+
+# Push a tag like v1.0.1 to build PhoneDrop-Setup and publish it as a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '' }
+          if ($version) { ./build.ps1 -Python python -Version $version } else { ./build.ps1 -Python python }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneDrop-Setup
+          path: dist/PhoneDrop-Setup-*.exe
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/PhoneDrop-Setup-*.exe
+          body: |
+            **Download the `PhoneDrop-Setup-….exe` file below**, run it, and follow the steps on screen.
+            Windows may show "Windows protected your PC": click **More info → Run anyway** (the installer isn't code-signed).
+
+            Then scan the QR code with your iPhone camera. See the [README](https://github.com/plo-sweetP/phonedrop#readme) for the iPhone Shortcuts.
