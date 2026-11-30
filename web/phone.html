@@ -136,7 +136,7 @@
     try { localStorage.setItem('pd_a2hs_snooze', Date.now() + 7 * 864e5); } catch (e) {}  // hide for a week
   };
 
-  const fmt = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+  const fmt = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
   const CIRC = 2 * Math.PI * 16;
 
   function makeTile(file) {

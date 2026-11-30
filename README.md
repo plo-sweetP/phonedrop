@@ -2,9 +2,23 @@
 
 Send photos and videos from an iPhone to a Windows PC over Wi-Fi, a homemade AirDrop.
 
+![PhoneDrop on Windows and iPhone](docs/hero.png)
+
 - HEIC photos are converted to JPG automatically. Videos are saved as-is (MOV/MP4).
 - Files the PC already has are skipped, so sending something twice is harmless.
 - Works from Safari, from the **Photos share menu**, or with a **one-tap Sync** button.
+
+**[⬇ Download the Windows installer](https://github.com/plo-sweetP/phonedrop/releases/latest)**
+
+## Screenshots
+
+**On your PC:** scan the QR code to pair, then watch photos arrive live. Change the save folder any time.
+
+![PhoneDrop on Windows](docs/pc.png)
+
+**On your iPhone:** tap to send, watch each photo get a ✓, and add PhoneDrop to your Home Screen.
+
+![PhoneDrop on iPhone](docs/phone.png)
 
 ---
 
