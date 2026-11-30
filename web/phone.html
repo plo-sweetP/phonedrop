@@ -22,6 +22,9 @@
     <div id="conn" class="pill"><span class="dot"></span><span id="connText">Connecting…</span></div>
   </header>
 
+{{FROMPC}}
+
+  <div id="sendMode">
   <section class="card hero">
     <label class="send" for="pick" aria-label="Choose photos and videos">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -48,6 +51,7 @@
   <section id="queue" class="grid"></section>
 
 {{SHORTCUTS}}
+  </div>
 </main>
 
 <!-- A: guided "Add to Home Screen" (iOS doesn't let pages add themselves) -->
@@ -158,6 +162,83 @@
 
   const fmt = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
   const CIRC = 2 * Math.PI * 16;
+
+  // ---- From your PC (pink): files the PC has waiting for this phone
+  const fromPc = $('fromPc');
+  if (fromPc && TOKEN) {
+    const sendMode = $('sendMode'), banner = $('pcBanner'), grid = $('pcGrid');
+    let lastSig = '', pcShortcut = 'Get from PC';
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const describe = items => {
+      const v = items.filter(i => i.kind === 'video').length, p = items.length - v;
+      return [p && plural(p, 'photo'), v && plural(v, 'video')].filter(Boolean).join(' and ') || plural(items.length, 'file');
+    };
+
+    function setPink(on, push = true) {
+      document.body.classList.toggle('pink', on);
+      fromPc.hidden = !on; sendMode.hidden = on;
+      if (on) { banner.hidden = true; window.scrollTo(0, 0); }
+      if (push) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]frompc=[^&]*/, '') + (on ? '#frompc' : ''));
+      pollPc();
+    }
+    banner.onclick = () => setPink(true);
+    $('pcBack').onclick = () => setPink(false);
+
+    $('pcSaveAll').onclick = () => {
+      // Run the "Get from PC" Shortcut, then come back here (x-callback-url).
+      const back = location.origin + location.pathname + '?k=' + encodeURIComponent(TOKEN);
+      location.href = 'shortcuts://x-callback-url/run-shortcut?name=' + encodeURIComponent(pcShortcut) +
+        '&x-success=' + encodeURIComponent(back + '&frompc=done') +
+        '&x-cancel=' + encodeURIComponent(back + '&frompc=open') +
+        '&x-error=' + encodeURIComponent(back + '&frompc=setup');
+    };
+
+    async function pollPc() {
+      let j;
+      try { j = await (await fetch('/outbox-status?k=' + encodeURIComponent(TOKEN), { cache: 'no-store' })).json(); }
+      catch (e) { return; }
+      pcShortcut = j.shortcut || pcShortcut;
+      const items = j.items || [], pending = items.filter(i => !i.delivered);
+      const onPink = document.body.classList.contains('pink');
+
+      // Banner in the normal view
+      banner.hidden = onPink || !pending.length;
+      if (pending.length) $('pcBannerTitle').textContent = `${describe(pending)} waiting from your PC`;
+
+      // Pink view
+      const saveable = pending.filter(i => i.photos_ok);
+      $('pcTitle').textContent = pending.length ? `${describe(pending)} from your PC` : 'All caught up';
+      $('pcSub').textContent = pending.length ? 'Full quality, exactly as they are on your PC.'
+        : items.length ? 'Everything your PC sent is saved.' : 'Nothing waiting right now.';
+      $('pcSaveAll').hidden = $('pcSaveHint').hidden = !saveable.length;
+      $('pcSaveAll').textContent = saveable.length === 1 ? 'Save to Photos' : `Save all ${saveable.length} to Photos`;
+      $('pcEmpty').hidden = items.length > 0;
+      $('pcDoneCard').classList.toggle('show', !pending.length && items.length > 0);
+
+      const sig = items.map(i => i.id + (i.delivered ? '1' : '0')).join('|');
+      if (sig === lastSig) return;
+      lastSig = sig;
+      grid.innerHTML = '';
+      for (const i of items) {
+        const a = document.createElement('a');
+        a.className = 'tile ' + (i.delivered ? 'ok' : 'wait-pc');
+        a.href = i.url; a.target = '_blank'; a.rel = 'noopener';
+        a.innerHTML = (i.thumb
+            ? `<img loading="lazy" src="${i.thumb}&k=${encodeURIComponent(TOKEN)}" alt="">`
+            : `<div class="icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3z"/></svg></div>`) +
+          (i.kind === 'video' ? '<span class="tag">VIDEO</span>' : '') +
+          (!i.photos_ok ? '<span class="tag warn">FILE</span>' : '') +
+          `<span class="name">${i.name.replace(/[<>&]/g, '')}</span><span class="badge">✓</span>`;
+        grid.appendChild(a);
+      }
+    }
+
+    // Coming back from the Shortcut, or opened with #frompc
+    const fp = qs.get('frompc');
+    if (fp || location.hash === '#frompc') setPink(true, !!fp);
+    if (fp === 'setup') { $('pcSetup').open = true; $('pcSetupMsg').hidden = false; }
+    pollPc(); setInterval(pollPc, 5000);
+  }
 
   function makeTile(file) {
     const t = document.createElement('div');

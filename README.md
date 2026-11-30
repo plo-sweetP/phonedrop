@@ -62,6 +62,19 @@ The page shows a green **✓ Permanent address** note when this is working.
 If it shows an orange warning instead, your network blocks device names. This is common on guest networks and some mesh routers.
 Everything still works, but the address can change. To prevent that, reserve an IP for your PC in your router's settings, often called *DHCP reservation*.
 
+## Send from your PC to your iPhone
+
+1. On the PhoneDrop page on your PC, click the pink **Send to iPhone** tab, then drop photos and videos in.
+   Or right-click files in File Explorer → **Send to** → **iPhone (PhoneDrop)**.
+2. On your iPhone, open PhoneDrop. A pink banner says *"3 photos waiting from your PC"*. Tap it.
+3. Tap **Save all to Photos**. Everything goes into your Photos library at full quality, byte-for-byte as it was on the PC.
+
+**Save all to Photos** uses a small one-time Shortcut called **Get from PC**. The pink page walks you through it in about a minute.
+Without it, you can still save items one at a time: tap a photo → press and hold → *Save to Photos*, or tap a video → Share → *Save Video*.
+
+The PC shows each file as *Waiting* until it's on the iPhone, then as *On iPhone ✓*.
+Types the Photos app can't open, like MKV or WebM, are marked; they can still be downloaded on the phone.
+
 ## iPhone Shortcuts
 
 **The easiest way: follow the step-by-step guide on the PhoneDrop page on your iPhone.**

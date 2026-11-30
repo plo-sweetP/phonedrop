@@ -43,6 +43,8 @@ Source: "..\dist\PhoneDrop\*"; DestDir: "{app}"; Flags: recursesubdirs createall
 Name: "{autoprograms}\PhoneDrop"; Filename: "{app}\PhoneDrop.exe"
 Name: "{autodesktop}\PhoneDrop"; Filename: "{app}\PhoneDrop.exe"; Tasks: desktopicon
 Name: "{autostartup}\PhoneDrop"; Filename: "{app}\PhoneDrop.exe"; Parameters: "--no-browser"; Tasks: startup
+; Right-click files in File Explorer -> Send to -> iPhone (PhoneDrop)
+Name: "{usersendto}\iPhone (PhoneDrop)"; Filename: "{app}\PhoneDrop.exe"; Parameters: "--send"; IconFilename: "{app}\PhoneDrop.exe"
 
 [Run]
 ; Let the iPhone reach PhoneDrop through Windows Firewall (replaces any older rule).

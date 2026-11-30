@@ -12,8 +12,18 @@
   <header class="top">
     <img src="/icon.png" alt="">
     <div><h1>PhoneDrop</h1><div class="sub">AirDrop-style transfers from iPhone to {{PC}}</div></div>
-    <div class="pill on"><span class="dot"></span>Ready to receive</div>
+    <div class="pill on"><span class="dot"></span><span id="pillText">Ready to receive</span></div>
   </header>
+
+  <nav class="tabs" role="tablist">
+    <span class="tab-ind" id="tabInd"></span>
+    <button id="tabRecv" class="on" type="button" role="tab" data-tab="receive">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      Receive from iPhone</button>
+    <button id="tabSend" type="button" role="tab" data-tab="send">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></svg>
+      Send to iPhone <span id="tabCount" class="count" hidden>0</span></button>
+  </nav>
 
   <section id="upd" class="card update" hidden>
     <span class="ico">
@@ -27,7 +37,43 @@
     <button id="updBtn" class="btn" type="button">Update now</button>
   </section>
 
-  <div class="split">
+  <div id="sendView" class="split" hidden>
+    <div>
+      <section class="card">
+        <label class="dropzone" id="drop" for="sendPick">
+          <span class="send" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v5a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-5"/></svg>
+          </span>
+          <h2>Drop photos &amp; videos here</h2>
+          <div class="muted small">or click to choose. They're sent at full quality, exactly as they are.</div>
+          <div id="sendProg" class="small" hidden></div>
+        </label>
+        <input id="sendPick" type="file" multiple hidden>
+      </section>
+      <section class="card small">
+        <ol class="steps" style="margin:0">
+          <li>Add photos or videos here, or right-click files in File Explorer → <b>Send to</b> → <b>iPhone (PhoneDrop)</b>.</li>
+          <li>On your iPhone, open <b>PhoneDrop</b> and tap the pink <b>"waiting from your PC"</b> banner.</li>
+          <li>Tap <b>Save all to Photos</b>. Done.</li>
+        </ol>
+      </section>
+    </div>
+    <div>
+      <section class="card">
+        <div class="feedhead">
+          <span class="ico">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 18h.01"/></svg>
+          </span>
+          <div><h2>Waiting for your iPhone</h2><div id="sendSummary" class="muted small">Nothing yet</div></div>
+          <button class="btn ghost" id="sendClear" type="button" hidden>Clear sent</button>
+        </div>
+        <div id="sendGrid" class="grid"></div>
+        <div id="sendEmpty" class="empty">Files you add show up here, then turn green ✓ once they're on your iPhone.</div>
+      </section>
+    </div>
+  </div>
+
+  <div id="receiveView" class="split">
     <div>
       <section class="card qrwrap">
         <div class="qr"><img src="{{QR}}" alt="Pairing QR code"></div>
@@ -133,6 +179,121 @@
     known = new Set(names); first = false;
   }
   refresh(); setInterval(refresh, 2000);
+
+  // ---- tabs: Receive (violet) / Send to iPhone (pink)
+  const tabRecv = document.getElementById('tabRecv'), tabSend = document.getElementById('tabSend');
+  const tabInd = document.getElementById('tabInd'), pillText = document.getElementById('pillText');
+  const recvView = document.getElementById('receiveView'), sendView = document.getElementById('sendView');
+  let tab = 'receive', pendingCount = 0;
+  function setTab(t) {
+    tab = t;
+    const send = t === 'send';
+    document.body.classList.toggle('pink', send);
+    tabRecv.classList.toggle('on', !send); tabSend.classList.toggle('on', send);
+    const b = send ? tabSend : tabRecv;
+    tabInd.style.width = b.offsetWidth + 'px';
+    tabInd.style.transform = `translateX(${b.offsetLeft - 5}px)`;
+    recvView.hidden = send; sendView.hidden = !send;
+    history.replaceState(null, '', send ? '#send' : location.pathname);
+    updatePill();
+    if (send) refreshOutbox();
+  }
+  function updatePill() {
+    pillText.textContent = tab === 'send'
+      ? (pendingCount ? `${pendingCount} waiting for iPhone` : 'Ready to send')
+      : 'Ready to receive';
+  }
+  tabRecv.onclick = () => setTab('receive');
+  tabSend.onclick = () => setTab('send');
+
+  // ---- Send to iPhone: outbox
+  const sendGrid = document.getElementById('sendGrid'), sendEmpty = document.getElementById('sendEmpty');
+  const sendSummary = document.getElementById('sendSummary'), sendClear = document.getElementById('sendClear');
+  const tabCount = document.getElementById('tabCount'), sendProg = document.getElementById('sendProg');
+  let outSig = '';
+  const videoIcon = '<div class="icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3z"/></svg></div>';
+
+  async function refreshOutbox() {
+    let j;
+    try { j = await (await fetch('/outbox-status', { cache: 'no-store' })).json(); } catch (e) { return; }
+    const items = j.items, sent = items.filter(i => i.delivered).length;
+    pendingCount = j.pending;
+    tabCount.hidden = !pendingCount; tabCount.textContent = pendingCount;
+    updatePill();
+    sendEmpty.hidden = items.length > 0;
+    sendClear.hidden = !sent;
+    sendSummary.textContent = items.length
+      ? [pendingCount && `${pendingCount} waiting`, sent && `${sent} on your iPhone ✓`].filter(Boolean).join(' · ')
+      : 'Nothing yet';
+    const sig = items.map(i => i.id + (i.delivered ? 1 : 0)).join('|');
+    if (sig === outSig) return;
+    outSig = sig;
+    sendGrid.innerHTML = '';
+    for (const i of items) {
+      const t = document.createElement('div');
+      t.className = 'tile' + (i.delivered ? ' ok' : '');
+      t.style.animation = 'none';
+      t.title = i.photos_ok ? i.name : i.name + ": the iPhone Photos app can't open this type; it can still be downloaded on the phone.";
+      t.innerHTML = (i.thumb ? `<img loading="lazy" src="${i.thumb}" alt="">` : videoIcon) +
+        (i.kind === 'video' ? '<span class="tag">VIDEO</span>' : '') +
+        (!i.photos_ok ? '<span class="tag warn">NOT FOR PHOTOS</span>' : '') +
+        `<span class="state">${i.delivered ? 'On iPhone ✓' : 'Waiting'}</span>` +
+        `<span class="name">${i.name.replace(/[<>&]/g, '')}</span>` +
+        `<button class="x" type="button" title="Remove" data-id="${i.id}">×</button>`;
+      sendGrid.appendChild(t);
+    }
+  }
+  sendGrid.onclick = e => {
+    const id = e.target.dataset && e.target.dataset.id;
+    if (id) fetch('/outbox-remove?id=' + id, { method: 'POST' }).then(refreshOutbox);
+  };
+  sendClear.onclick = () => fetch('/outbox-clear', { method: 'POST' }).then(refreshOutbox);
+
+  function uploadOne(file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/outbox-upload');
+      xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+      xhr.upload.onprogress = e => e.lengthComputable && onProgress(e.loaded);
+      xhr.onload = () => xhr.status === 200 ? resolve() : reject(new Error(xhr.responseText));
+      xhr.onerror = () => reject(new Error('failed'));
+      xhr.send(file);
+    });
+  }
+  async function addFiles(files) {
+    files = [...files].filter(f => f.size > 0);
+    if (!files.length) return;
+    if (tab !== 'send') setTab('send');
+    const total = files.reduce((a, f) => a + f.size, 0);
+    let base = 0;
+    sendProg.hidden = false;
+    for (let n = 0; n < files.length; n++) {
+      const f = files[n];
+      try {
+        await uploadOne(f, loaded => {
+          sendProg.textContent = `Adding ${n + 1} of ${files.length}… ${Math.round(100 * (base + loaded) / total)}%`;
+        });
+      } catch (e) { /* skip this file */ }
+      base += f.size;
+      refreshOutbox();
+    }
+    sendProg.textContent = `Added ${files.length} ✓. Open PhoneDrop on your iPhone to get them.`;
+    setTimeout(() => { sendProg.hidden = true; }, 5000);
+  }
+  document.getElementById('sendPick').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+  const drop = document.getElementById('drop');
+  window.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  window.addEventListener('dragleave', e => { if (!e.relatedTarget) drop.classList.remove('over'); });
+  window.addEventListener('drop', e => {
+    e.preventDefault(); drop.classList.remove('over');
+    if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  });
+
+  setInterval(refreshOutbox, 2500);
+  refreshOutbox();
+  setTab(location.hash === '#send' ? 'send' : 'receive');
+  window.addEventListener('resize', () => setTab(tab));
+  window.addEventListener('hashchange', () => setTab(location.hash === '#send' ? 'send' : 'receive'));
 
   // ---- updates
   const upd = document.getElementById('upd'), updBtn = document.getElementById('updBtn');

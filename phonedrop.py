@@ -20,11 +20,12 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from PIL import Image, ImageOps
 import pillow_heif
@@ -33,15 +34,17 @@ import qrcode
 from icon import draw_icon
 from updater import Updater
 from winfocus import open_folder_in_front
+from outbox import Outbox, send_file
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.3.2"
+VERSION = "1.4.0"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
 SEND_SHORTCUT_LINK = ""
 SYNC_SHORTCUT_LINK = ""
+GET_SHORTCUT_LINK = ""
 
 if FROZEN:
     # Installed app: code lives in Program Files (read-only); settings go to %APPDATA%.
@@ -88,6 +91,7 @@ def save_config():
 
 
 UPDATER = Updater(VERSION, FROZEN, CFG, save_config)
+OUTBOX = Outbox(DATA_DIR)
 SAVE_DIR = Path(os.path.expandvars(CFG["save_folder"]))
 SAVE_DIR.mkdir(parents=True, exist_ok=True)
 INDEX_PATH = SAVE_DIR / INDEX_NAME
@@ -431,10 +435,14 @@ def recent_summary():
 
 
 def thumbnail(name):
-    path = SAVE_DIR / os.path.basename(name)
+    return thumbnail_for(SAVE_DIR / os.path.basename(name))
+
+
+def thumbnail_for(path):
+    path = Path(path)
     if not path.is_file():
         return None
-    key = (path.name, path.stat().st_mtime)
+    key = (str(path), path.stat().st_mtime)
     if key not in _THUMB_CACHE:
         try:
             with Image.open(str(path)) as im:
@@ -472,10 +480,13 @@ def fast_path(link, name):
             'Or build it yourself with the steps below.</p></div>').format(esc(link), name)
 
 
+GET_SHORTCUT_NAME = "Get from PC"
+
+
 def phone_page(paired, base):
     local = esc(local_base()) if LOCAL.active else ""
     if not paired:
-        return render("phone.html", PC=esc(PC_NAME), SHORTCUTS="", LOCAL=local)
+        return render("phone.html", PC=esc(PC_NAME), SHORTCUTS="", FROMPC="", LOCAL=local)
     address = shortcut_address(base)
     shortcuts = render(
         "shortcuts.html",
@@ -485,7 +496,18 @@ def phone_page(paired, base):
         SEND_FAST=fast_path(SEND_SHORTCUT_LINK, "Send to PC via PhoneDrop"),
         SYNC_FAST=fast_path(SYNC_SHORTCUT_LINK, "Sync to PC"),
     )
-    return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts, LOCAL=local)
+    frompc = render("frompc.html", PENDING=esc(address + "/pending"),
+                    GETNAME=esc(GET_SHORTCUT_NAME), GET_FAST=fast_path(GET_SHORTCUT_LINK, GET_SHORTCUT_NAME))
+    return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts, FROMPC=frompc, LOCAL=local)
+
+
+def outbox_entry(item, base=None):
+    """Public info about an outbox item, plus URLs the phone can use."""
+    d = Outbox.public(item)
+    d["thumb"] = "/outbox-thumb?id={}".format(item["id"]) if item["kind"] == "image" else None
+    if base:
+        d["url"] = "{}/outbox/{}/{}".format(shortcut_address(base), item["id"], quote(item["name"]))
+    return d
 
 
 DENIED_PAGE = """<!doctype html><html><head><meta charset="utf-8">
@@ -566,6 +588,35 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, INDEX.get("last_sync") or "2000-01-01T00:00:00",
                               "text/plain; charset=utf-8")
 
+        # ---- PC -> iPhone outbox (the phone needs the token; the PC page is local)
+        if path.startswith("/outbox") or path == "/pending":
+            if not (authorized or self._is_local()):
+                return self._json(403, {"error": "bad token"})
+            if path == "/outbox-status":
+                OUTBOX.cleanup()
+                return self._json(200, {
+                    "items": [outbox_entry(i, self._base()) for i in OUTBOX.listing()],
+                    "pending": len(OUTBOX.pending()), "shortcut": GET_SHORTCUT_NAME})
+            if path == "/pending":
+                # One link per line, for the "Get from PC" Shortcut (only what Photos can save).
+                links = [outbox_entry(i, self._base())["url"] for i in OUTBOX.pending(photos_only=True)]
+                return self._send(200, "\n".join(links), "text/plain; charset=utf-8")
+            if path == "/outbox-thumb":
+                item = OUTBOX.get(self._query().get("id", ""))
+                data = item and thumbnail_for(item["path"])
+                if not data:
+                    return self._send(404, "", "text/plain")
+                return self._send(200, data, "image/jpeg", cache=True)
+            if path.startswith("/outbox/"):
+                item = OUTBOX.get(path.split("/")[2])
+                if not item or not Path(item["path"]).is_file():
+                    return self._send(404, "This file is no longer waiting on the PC.", "text/plain")
+                try:
+                    send_file(self, item, lambda: self._delivered(item))
+                except (ConnectionError, OSError):
+                    pass  # phone stopped downloading (e.g. a video preview); not delivered yet
+                return None
+
         # ---- PC-only pages (this computer only, never the phone)
         if path in ("/pair", "/recent", "/thumb", "/update-status"):
             if not self._is_local():
@@ -582,8 +633,40 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, data, "image/jpeg", cache=True)
         self._send(404, "Not found", "text/plain")
 
+    def _delivered(self, item):
+        if not item["delivered"]:
+            print("  > sent to iPhone: {}".format(item["name"]))
+        OUTBOX.mark_delivered(item["id"])
+
     def do_POST(self):
         path, authorized = self._route()
+        if path.startswith("/outbox-"):  # managing the outbox: this PC only
+            if not self._is_local():
+                return self._json(403, {"error": "forbidden"})
+            if path == "/outbox-upload":
+                length = int(self.headers.get("Content-Length") or 0)
+                name = unquote(self.headers.get("X-Filename") or "file")
+                if length <= 0:
+                    return self._json(400, {"error": "empty file"})
+                try:
+                    item = OUTBOX.add_stream(self.rfile, length, name)
+                except Exception as exc:
+                    return self._json(500, {"error": str(exc)})
+                print("  < waiting for iPhone: {}".format(item["name"]))
+                return self._json(200, outbox_entry(item))
+            if path == "/outbox-add-paths":
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                added = [OUTBOX.add_path(p) for p in json.loads(body.decode("utf-8")).get("paths", [])]
+                added = [a for a in added if a]
+                for a in added:
+                    print("  < waiting for iPhone: {}".format(a["name"]))
+                return self._json(200, {"added": len(added)})
+            if path == "/outbox-remove":
+                return self._json(200, {"removed": OUTBOX.remove(self._query().get("id", ""))})
+            if path == "/outbox-clear":
+                OUTBOX.clear_delivered()
+                return self._json(200, {"ok": True})
+            return self._json(404, {"error": "not found"})
         if path in ("/update-check", "/update-now"):
             if not self._is_local():
                 return self._json(403, {"error": "forbidden"})
@@ -666,6 +749,7 @@ def run_tray(server):
 
     menu = pystray.Menu(
         pystray.MenuItem("Open PhoneDrop", lambda *_: webbrowser.open(pair_url()), default=True),
+        pystray.MenuItem("Send files to iPhone…", lambda *_: webbrowser.open(pair_url() + "#send")),
         pystray.MenuItem("Open photos folder", lambda *_: open_folder_in_front(SAVE_DIR)),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(lambda _: "Update to {}".format(UPDATER.latest),
@@ -690,8 +774,27 @@ def run_tray(server):
     return True
 
 
+def send_paths_to_running_app(paths):
+    """Explorer 'Send to -> iPhone (PhoneDrop)': hand the files to the running PhoneDrop."""
+    req = urllib.request.Request(
+        "http://127.0.0.1:{}/outbox-add-paths".format(CFG["port"]),
+        data=json.dumps({"paths": paths}).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read().decode("utf-8")).get("added", 0)
+
+
 def main():
     port = CFG["port"]
+    send_paths = [os.path.abspath(a) for a in sys.argv[1:] if not a.startswith("--")] \
+        if "--send" in sys.argv else []
+    if send_paths:
+        try:
+            send_paths_to_running_app(send_paths)
+            webbrowser.open(pair_url() + "#send")
+            return
+        except OSError:
+            pass  # PhoneDrop isn't running yet: start it below with these files queued
     try:
         server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     except OSError:
@@ -699,6 +802,8 @@ def main():
         print("Port {} is busy - PhoneDrop may already be running.".format(port))
         webbrowser.open(pair_url())
         return
+    for p in send_paths:
+        OUTBOX.add_path(p)
     LOCAL.start()
     atexit.register(LOCAL.stop)
     if "--no-update-check" not in sys.argv and not CFG.get("disable_update_check"):
@@ -710,7 +815,9 @@ def main():
     print("  Saving to  : {}".format(SAVE_DIR))
     print("  Pair page  : {}  (QR code)".format(pair_url()))
     print("Close this window (or Quit from the tray icon) to stop.\n")
-    if "--no-browser" not in sys.argv:
+    if send_paths:
+        threading.Timer(0.8, webbrowser.open, [pair_url() + "#send"]).start()
+    elif "--no-browser" not in sys.argv:
         threading.Timer(0.8, webbrowser.open, [pair_url()]).start()
 
     if "--no-tray" in sys.argv:

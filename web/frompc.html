@@ -1,0 +1,67 @@
+  <!-- Banner shown in the normal (violet) view when the PC has files waiting -->
+  <button id="pcBanner" class="pc-banner" type="button" hidden>
+    <span class="pc-banner-ico">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+    </span>
+    <span class="pc-banner-text"><b id="pcBannerTitle">Photos waiting from your PC</b><span>Tap to get them</span></span>
+    <svg class="pc-banner-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m9 6 6 6-6 6"/></svg>
+  </button>
+
+  <!-- Pink "From your PC" view -->
+  <div id="fromPc" hidden>
+    <button id="pcBack" class="backlink" type="button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m15 6-6 6 6 6"/></svg>
+      Back to sending
+    </button>
+
+    <section class="card hero">
+      <div class="send recv" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 13v5a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-5"/>
+        </svg>
+      </div>
+      <h2 id="pcTitle">From your PC</h2>
+      <div id="pcSub" class="muted">Photos and videos your PC sent you.</div>
+      <button id="pcSaveAll" class="btn wide big" type="button" hidden>Save all to Photos</button>
+      <div id="pcSaveHint" class="muted small" hidden>One tap with the <b>{{GETNAME}}</b> shortcut. First time? Set it up below.</div>
+    </section>
+
+    <section id="pcDoneCard" class="card done">
+      <div class="check">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      </div>
+      <div><b>Saved to Photos</b><div class="muted small">Everything from your PC is in your Photos library.</div></div>
+    </section>
+
+    <section id="pcGrid" class="grid"></section>
+    <div id="pcEmpty" class="empty" hidden>Nothing waiting right now. Add files on your PC's <b>Send to iPhone</b> tab.</div>
+
+    <section class="card">
+      {{GET_FAST}}
+      <details id="pcSetup" class="guide">
+        <summary>First time? Set up the one-tap button (about 1 minute)<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
+        <div id="pcSetupMsg" class="addr-note warn" hidden>The <b>{{GETNAME}}</b> shortcut isn't set up yet. It takes about a minute, and then saving is one tap.</div>
+        <ol class="steps">
+          <li>Tap to copy your <b>pickup link</b>:
+            <button class="copy" type="button" data-copy="{{PENDING}}"><span>{{PENDING}}</span><em>Copy</em></button></li>
+          <li>Open <b>Shortcuts</b>, tap <span class="key">+</span>, tap the name at the top → <b>Rename</b> → type exactly <b>{{GETNAME}}</b>.</li>
+          <li>Search <b>Get Contents of URL</b> and tap it. Tap its blue <b>URL</b> → <b>Paste</b>.</li>
+          <li>Search <b>Split Text</b> and tap it. Leave it as is (it splits by <i>New Lines</i>).</li>
+          <li>Search <b>Repeat with Each</b> and tap it. It repeats over <i>Split Text</i>.</li>
+          <li>Search <b>Get Contents of URL</b> again and tap it. Make sure it's <b>inside</b> the repeat (drag it up between <i>Repeat</i> and <i>End Repeat</i> if needed). Its URL should say <b>Repeat Item</b>; that's right, leave it.</li>
+          <li>Search <b>Save to Photo Album</b> and tap it. Put it inside the repeat too, right under the second <i>Get Contents of URL</i>.</li>
+          <li>Tap <b>Done</b>, come back here, and tap <b>Save all to Photos</b>. The first time, tap <b>Allow</b> when Shortcuts asks for Photos access.</li>
+        </ol>
+        <div class="tryit">It should look like this:<br>
+          <code>Get contents of http://…/pending<br>Split Text by New Lines<br>Repeat with each item in Split Text<br>&nbsp;&nbsp;Get contents of Repeat Item<br>&nbsp;&nbsp;Save to Recents<br>End Repeat</code></div>
+      </details>
+      <details class="guide">
+        <summary>Or save one at a time (no setup)<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
+        <ol class="steps">
+          <li><b>Photo:</b> tap it above, then press and hold the picture → <b>Save to Photos</b>.</li>
+          <li><b>Video:</b> tap it above, tap <span class="key">Share</span> → <b>Save Video</b>.</li>
+        </ol>
+        <p class="muted small">Files are sent exactly as they are on the PC: full quality, nothing recompressed.</p>
+      </details>
+    </section>
+  </div>
