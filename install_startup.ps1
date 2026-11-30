@@ -11,14 +11,22 @@ if ($Remove) {
     return
 }
 
-$python = (Get-Command python -ErrorAction Stop).Source
-$pythonw = Join-Path (Split-Path $python) 'pythonw.exe'
-if (-not (Test-Path $pythonw)) { $pythonw = $python }
+# Use the Python launcher (same Python as start.bat) in windowless mode.
+$pyw = (Get-Command pyw -ErrorAction SilentlyContinue).Source
+if ($pyw) {
+    $target = $pyw
+    $prefix = '-3 '
+} else {
+    $python = (Get-Command python -ErrorAction Stop).Source
+    $target = Join-Path (Split-Path $python) 'pythonw.exe'
+    if (-not (Test-Path $target)) { $target = $python }
+    $prefix = ''
+}
 
 $shell = New-Object -ComObject WScript.Shell
 $s = $shell.CreateShortcut($lnk)
-$s.TargetPath = $pythonw
-$s.Arguments = '"' + (Join-Path $PSScriptRoot 'phonedrop.py') + '" --no-browser'
+$s.TargetPath = $target
+$s.Arguments = $prefix + '"' + (Join-Path $PSScriptRoot 'phonedrop.py') + '" --no-browser'
 $s.WorkingDirectory = $PSScriptRoot
 $s.Description = 'PhoneDrop - receive photos from iPhone'
 $s.Save()
