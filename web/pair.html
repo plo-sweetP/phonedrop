@@ -15,6 +15,18 @@
     <div class="pill on"><span class="dot"></span>Ready to receive</div>
   </header>
 
+  <section id="upd" class="card update" hidden>
+    <span class="ico">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+    </span>
+    <div class="update-text">
+      <b id="updTitle">A new version is available</b>
+      <div id="updSub" class="muted small"></div>
+      <div id="updBar" class="bar" hidden><div id="updFill"></div></div>
+    </div>
+    <button id="updBtn" class="btn" type="button">Update now</button>
+  </section>
+
   <div class="split">
     <div>
       <section class="card qrwrap">
@@ -36,7 +48,7 @@
       <section class="card small muted">
         Can't connect? Check the phone is on the same Wi-Fi, then make sure Windows Firewall allows PhoneDrop
         (the installer sets this up; otherwise set this Wi-Fi to <b>Private</b> in Settings → Network &amp; Internet).
-        <div style="margin-top:8px">PhoneDrop {{VERSION}}</div>
+        <div style="margin-top:8px">PhoneDrop {{VERSION}} · <a href="#" id="checkUpd" class="link">Check for updates</a> <span id="checkMsg"></span></div>
       </section>
     </div>
 
@@ -121,6 +133,52 @@
     known = new Set(names); first = false;
   }
   refresh(); setInterval(refresh, 2000);
+
+  // ---- updates
+  const upd = document.getElementById('upd'), updBtn = document.getElementById('updBtn');
+  const updTitle = document.getElementById('updTitle'), updSub = document.getElementById('updSub');
+  const updBar = document.getElementById('updBar'), updFill = document.getElementById('updFill');
+  const checkMsg = document.getElementById('checkMsg');
+  let updTimer = null;
+
+  function showUpdate(s) {
+    if (!s.available && s.state !== 'error') { upd.hidden = true; return; }
+    upd.hidden = false;
+    updBar.hidden = true; updBtn.hidden = false; updBtn.disabled = false;
+    if (s.state === 'downloading') {
+      updTitle.textContent = `Downloading PhoneDrop ${s.latest}…`;
+      updSub.textContent = Math.round(s.progress * 100) + '%';
+      updBar.hidden = false; updFill.style.width = (s.progress * 100) + '%'; updBtn.hidden = true;
+    } else if (s.state === 'installing') {
+      updTitle.textContent = `Installing PhoneDrop ${s.latest}…`;
+      updSub.textContent = 'Click Yes if Windows asks for permission. PhoneDrop will restart by itself.';
+      updBtn.hidden = true;
+    } else if (s.state === 'error') {
+      updTitle.textContent = 'The update didn’t finish';
+      updSub.textContent = s.error; updBtn.textContent = 'Try again';
+    } else {
+      updTitle.textContent = `PhoneDrop ${s.latest} is available`;
+      updSub.textContent = `You have ${s.current}. Updating takes about a minute; your settings are kept.`;
+      updBtn.textContent = s.can_install ? 'Update now' : 'Download';
+    }
+    clearTimeout(updTimer);
+    if (s.state === 'downloading' || s.state === 'installing') updTimer = setTimeout(pollUpdate, 1000);
+    updBtn.onclick = () => s.can_install
+      ? fetch('/update-now', { method: 'POST' }).then(r => r.json()).then(showUpdate)
+      : window.open(s.page_url, '_blank');
+  }
+  const pollUpdate = () => fetch('/update-status', { cache: 'no-store' }).then(r => r.json()).then(showUpdate).catch(() => {});
+  pollUpdate(); setInterval(pollUpdate, 60000);
+
+  document.getElementById('checkUpd').onclick = async e => {
+    e.preventDefault();
+    checkMsg.textContent = '· checking…';
+    try {
+      const s = await (await fetch('/update-check', { method: 'POST' })).json();
+      showUpdate(s);
+      checkMsg.textContent = s.error ? '· ' + s.error : s.available ? '' : '· you have the latest version ✓';
+    } catch (err) { checkMsg.textContent = '· couldn’t check'; }
+  };
 })();
 </script>
 </body>

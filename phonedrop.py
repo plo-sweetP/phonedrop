@@ -6,6 +6,7 @@ Safari page or from an iOS Shortcut. HEIC photos are converted to JPG.
 
 import atexit
 import base64
+import ctypes
 import hashlib
 import html
 import io
@@ -30,10 +31,11 @@ import pillow_heif
 import qrcode
 
 from icon import draw_icon
+from updater import Updater
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -78,6 +80,13 @@ def load_config():
 
 
 CFG = load_config()
+
+
+def save_config():
+    CONFIG_PATH.write_text(json.dumps(CFG, indent=2), encoding="utf-8")
+
+
+UPDATER = Updater(VERSION, FROZEN, CFG, save_config)
 SAVE_DIR = Path(os.path.expandvars(CFG["save_folder"]))
 SAVE_DIR.mkdir(parents=True, exist_ok=True)
 INDEX_PATH = SAVE_DIR / INDEX_NAME
@@ -557,13 +566,15 @@ class Handler(BaseHTTPRequestHandler):
                               "text/plain; charset=utf-8")
 
         # ---- PC-only pages (this computer only, never the phone)
-        if path in ("/pair", "/recent", "/thumb"):
+        if path in ("/pair", "/recent", "/thumb", "/update-status"):
             if not self._is_local():
                 return self._send(403, DENIED_PAGE)
             if path == "/pair":
                 return self._send(200, pair_page())
             if path == "/recent":
                 return self._json(200, recent_summary())
+            if path == "/update-status":
+                return self._json(200, UPDATER.status())
             data = thumbnail(self._query().get("f", ""))
             if data is None:
                 return self._send(404, "", "text/plain")
@@ -572,6 +583,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path, authorized = self._route()
+        if path in ("/update-check", "/update-now"):
+            if not self._is_local():
+                return self._json(403, {"error": "forbidden"})
+            if path == "/update-check":
+                UPDATER.check()
+            else:
+                UPDATER.install_async()
+            return self._json(200, UPDATER.status())
         if path == "/choose-folder":
             if not self._is_local():
                 return self._json(403, {"error": "forbidden"})
@@ -625,18 +644,48 @@ def run_tray(server):
     except ImportError:
         return False
 
-    def quit_app(icon, _item):
+    icon = None
+
+    def shutdown():
         icon.stop()
         LOCAL.stop()
         server.shutdown()
+
+    def check_updates(*_):
+        def run():
+            if UPDATER.check():
+                if FROZEN:
+                    UPDATER.prompt()
+                else:
+                    webbrowser.open(UPDATER.page_url)
+            elif os.name == "nt":
+                msg = UPDATER.error or "You have the latest version ({}).".format(VERSION)
+                ctypes.windll.user32.MessageBoxW(None, msg, "PhoneDrop", 0x40 | 0x40000)
+        threading.Thread(target=run, daemon=True).start()
 
     menu = pystray.Menu(
         pystray.MenuItem("Open PhoneDrop", lambda *_: webbrowser.open(pair_url()), default=True),
         pystray.MenuItem("Open photos folder", lambda *_: os.startfile(str(SAVE_DIR))),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Quit PhoneDrop", quit_app),
+        pystray.MenuItem(lambda _: "Update to {}".format(UPDATER.latest),
+                         lambda *_: UPDATER.install_async() if FROZEN else webbrowser.open(UPDATER.page_url),
+                         visible=lambda _: UPDATER.available),
+        pystray.MenuItem("Check for updates", check_updates),
+        pystray.MenuItem("Quit PhoneDrop", lambda *_: shutdown()),
     )
-    pystray.Icon("PhoneDrop", draw_icon(64, rounded=True), "PhoneDrop - ready to receive", menu).run()
+    icon = pystray.Icon("PhoneDrop", draw_icon(64, rounded=True), "PhoneDrop - ready to receive", menu)
+    UPDATER.quit_app = shutdown
+    UPDATER.on_change = icon.update_menu
+
+    def announce_update(ic):
+        ic.visible = True
+        if "--updated" in sys.argv:
+            try:
+                ic.notify("PhoneDrop was updated to {}.".format(VERSION), "PhoneDrop")
+            except Exception:
+                pass
+
+    icon.run(setup=announce_update)
     return True
 
 
@@ -651,6 +700,8 @@ def main():
         return
     LOCAL.start()
     atexit.register(LOCAL.stop)
+    if "--no-update-check" not in sys.argv and not CFG.get("disable_update_check"):
+        UPDATER.start_background(prompt=True)
     print("PhoneDrop {} is running.".format(VERSION))
     print("  Phone page : {}".format(phone_url()))
     if LOCAL.active:

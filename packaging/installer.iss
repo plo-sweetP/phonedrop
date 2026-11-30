@@ -46,6 +46,8 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PhoneDrop"" dir=in action=allow program=""{app}\PhoneDrop.exe"" enable=yes profile=private,domain"; Flags: runhidden; Tasks: not firewallpublic
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PhoneDrop"" dir=in action=allow program=""{app}\PhoneDrop.exe"" enable=yes profile=any"; Flags: runhidden; Tasks: firewallpublic
 Filename: "{app}\PhoneDrop.exe"; Description: "Open PhoneDrop now"; Flags: nowait postinstall skipifsilent
+; In-app updates run the installer silently; start PhoneDrop again afterwards (as the normal user).
+Filename: "{app}\PhoneDrop.exe"; Parameters: "--no-browser --updated"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im PhoneDrop.exe"; Flags: runhidden; RunOnceId: "StopPhoneDrop"
