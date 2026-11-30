@@ -96,7 +96,7 @@
     const ctl = new AbortController();
     setTimeout(() => ctl.abort(), 2500);
     fetch(LOCAL + '/ping', { cache: 'no-store', signal: ctl.signal })
-      .then(r => r.ok && location.replace(LOCAL + location.pathname + location.search))
+      .then(r => r.ok && location.replace(LOCAL + location.pathname + location.search + location.hash))
       .catch(() => {});  // name not reachable on this network: keep the number address
   }
   const note = $('addrNote');

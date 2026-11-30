@@ -310,6 +310,13 @@ a.tile { display: block; color: inherit; }
   box-shadow: 0 8px 20px -8px var(--accent-1); transition: transform .3s cubic-bezier(.3, .8, .3, 1), width .3s;
 }
 
+/* PC: small QR on the Send tab */
+.qrmini { display: flex; align-items: center; gap: 20px; }
+.qrmini .qr { flex: none; padding: 9px; border-radius: 20px; }
+.qrmini .qr::before { border-radius: 22px; }
+.qrmini .qr img { width: 140px; height: 140px; }
+.qrmini h2 { font-size: 17px; margin: 0; }
+
 /* PC: drop zone */
 .dropzone {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;

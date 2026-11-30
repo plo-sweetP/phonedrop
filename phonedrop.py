@@ -38,7 +38,7 @@ from outbox import Outbox, send_file
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -468,6 +468,7 @@ def pair_page():
     # The QR uses the number address (always reachable); the phone page then
     # switches itself to the permanent .local name when the phone can reach it.
     return render("pair.html", PC=esc(PC_NAME), QR=qr_png_data_uri(phone_url()),
+                  QRSEND=qr_png_data_uri(phone_url() + "#frompc"),
                   ADDRESSES=addresses, FOLDER=esc(SAVE_DIR), VERSION=VERSION)
 
 
