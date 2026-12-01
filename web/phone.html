@@ -18,7 +18,7 @@
 <main>
   <header class="top">
     <img src="/icon.png" alt="">
-    <div><h1>PhoneDrop</h1><div class="sub">Send to your PC</div></div>
+    <div><h1>PhoneDrop</h1><div class="sub">Send to your PC · v{{VERSION}}</div></div>
     <div id="conn" class="pill"><span class="dot"></span><span id="connText">Connecting…</span></div>
   </header>
 
@@ -31,9 +31,10 @@
         <path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v5a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-5"/>
       </svg>
     </label>
-    <input id="pick" type="file" accept="image/*,video/*" multiple hidden>
+    <input id="pick" type="file" accept="image/*,image/heic,image/heif,video/*,video/quicktime,video/mp4" multiple hidden>
     <h2 id="heroTitle">Tap to send</h2>
     <div id="heroSub" class="muted">Pick photos &amp; videos. They'll land on <b>{{PC}}</b>.</div>
+    <div class="muted small picktip">Lots of photos? Pick about <b>50 at a time</b>. After you tap ✓, iPhone prepares every file before PhoneDrop gets them, and huge picks (especially videos) can take minutes.</div>
 
     <div id="progress" class="progress">
       <div class="bar"><div id="fill"></div></div>

@@ -45,7 +45,7 @@ import logging  # noqa: E402
 logging.getLogger("asyncio").setLevel(logging.CRITICAL)
 logging.getLogger("zeroconf").setLevel(logging.CRITICAL)
 
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -527,7 +527,7 @@ def phone_page(paired, base):
     local = esc(local_base()) if LOCAL.active else ""
     secure = esc(secure_base()) if SECURE["active"] else ""
     if not paired:
-        return render("phone.html", PC=esc(PC_NAME), SHORTCUTS="", FROMPC="", LOCAL=local, SECURE=secure)
+        return render("phone.html", PC=esc(PC_NAME), VERSION=VERSION, SHORTCUTS="", FROMPC="", LOCAL=local, SECURE=secure)
     address = shortcut_address(base)
     shortcuts = render(
         "shortcuts.html",
@@ -549,7 +549,7 @@ def phone_page(paired, base):
                     GETNAME=esc(GET_SHORTCUT_NAME), GET_FAST=fast_path(GET_SHORTCUT_LINK, GET_SHORTCUT_NAME, (
                         '<p>Tap it, then <b>Add Shortcut</b>. Nothing to paste: PhoneDrop hands it your link. '
                         'Then come back and tap <b>Save all to Photos</b>.</p>')))
-    return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts, FROMPC=frompc, LOCAL=local, SECURE=secure)
+    return render("phone.html", PC=esc(PC_NAME), VERSION=VERSION, SHORTCUTS=shortcuts, FROMPC=frompc, LOCAL=local, SECURE=secure)
 
 
 def outbox_entry(item, base=None):
