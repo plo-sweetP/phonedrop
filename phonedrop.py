@@ -38,13 +38,13 @@ from outbox import Outbox, send_file
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.4.4"
+VERSION = "1.4.5"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
 SEND_SHORTCUT_LINK = "https://www.icloud.com/shortcuts/f0769da701a740e79c9ed65db28d8edf"
 SYNC_SHORTCUT_LINK = ""
-GET_SHORTCUT_LINK = ""
+GET_SHORTCUT_LINK = "https://www.icloud.com/shortcuts/80d5ca059a62494ebf703750ced8761d"
 
 if FROZEN:
     # Installed app: code lives in Program Files (read-only); settings go to %APPDATA%.
@@ -505,7 +505,9 @@ def phone_page(paired, base):
         SYNC_FAST=fast_path(SYNC_SHORTCUT_LINK, "Sync to PC"),
     )
     frompc = render("frompc.html", PENDING=esc(address + "/pending"),
-                    GETNAME=esc(GET_SHORTCUT_NAME), GET_FAST=fast_path(GET_SHORTCUT_LINK, GET_SHORTCUT_NAME))
+                    GETNAME=esc(GET_SHORTCUT_NAME), GET_FAST=fast_path(GET_SHORTCUT_LINK, GET_SHORTCUT_NAME, (
+                        '<p>Tap it, then <b>Add Shortcut</b>. Nothing to paste: PhoneDrop hands it your link. '
+                        'Then come back and tap <b>Save all to Photos</b>.</p>')))
     return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts, FROMPC=frompc, LOCAL=local)
 
 

@@ -75,6 +75,17 @@ Without it, you can still save items one at a time: tap a photo → press and ho
 The PC shows each file as *Waiting* until it's on the iPhone, then as *On iPhone ✓*.
 Types the Photos app can't open, like MKV or WebM, are marked; they can still be downloaded on the phone.
 
+## iPhone Shortcuts: quick setup
+
+The PhoneDrop page on your iPhone has **Get** buttons for both Shortcuts, so there's nothing to build:
+
+- **Share with PC via PhoneDrop** (send from the Photos Share menu): tap **Get** → **Add Shortcut**.
+  Then copy your upload link (Copy button on the page). In Shortcuts, tap **•••** on the shortcut, replace `paste-your-upload-link-here` with your link, and tap **Done**.
+- **Get from PC** (save photos from your PC into Photos): tap **Get** → **Add Shortcut**. That's it.
+  PhoneDrop hands it your link when you tap **Save all to Photos**.
+
+Prefer to build them yourself? The steps are below and on the iPhone page.
+
 ## iPhone Shortcuts
 
 **The easiest way: follow the step-by-step guide on the PhoneDrop page on your iPhone.**
