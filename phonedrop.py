@@ -45,7 +45,7 @@ import logging  # noqa: E402
 logging.getLogger("asyncio").setLevel(logging.CRITICAL)
 logging.getLogger("zeroconf").setLevel(logging.CRITICAL)
 
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -1029,7 +1029,7 @@ def main():
     atexit.register(LOCAL.stop)
     secure_server = start_secure_server()
     if "--no-update-check" not in sys.argv and not CFG.get("disable_update_check"):
-        UPDATER.start_background(prompt=True)
+        UPDATER.start_background(prompt=False)  # only shows a note; updating is always optional
     print("PhoneDrop {} is running.".format(VERSION))
     print("  Phone page : {}".format(phone_url()))
     if LOCAL.active:

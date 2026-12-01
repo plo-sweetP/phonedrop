@@ -101,7 +101,9 @@
       <section class="card small muted">
         Can't connect? Check the phone is on the same Wi-Fi, then make sure Windows Firewall allows PhoneDrop
         (the installer sets this up; otherwise set this Wi-Fi to <b>Private</b> in Settings → Network &amp; Internet).
-        <div style="margin-top:8px">PhoneDrop {{VERSION}} · <a href="#" id="checkUpd" class="link">Check for updates</a> <span id="checkMsg"></span></div>
+        <div style="margin-top:8px">PhoneDrop {{VERSION}}
+          <span id="updNote" class="upd-note" hidden><span class="blink-dot"></span><span><b>v<span id="updVer"></span></b> available · <a href="#" id="updLink" class="link">Update</a></span></span>
+          · <a href="#" id="checkUpd" class="link">Check for updates</a> <span id="checkMsg"></span></div>
       </section>
     </div>
 
@@ -326,15 +328,33 @@
   setTab(location.hash === '#send' ? 'send' : 'receive');
   window.addEventListener('hashchange', () => setTab(location.hash === '#send' ? 'send' : 'receive'));
 
-  // ---- updates
+  // ---- updates: never pushed. A blinking note shows a new version; updating is up to you.
   const upd = document.getElementById('upd'), updBtn = document.getElementById('updBtn');
   const updTitle = document.getElementById('updTitle'), updSub = document.getElementById('updSub');
   const updBar = document.getElementById('updBar'), updFill = document.getElementById('updFill');
   const checkMsg = document.getElementById('checkMsg');
-  let updTimer = null;
+  const updNote = document.getElementById('updNote'), updVer = document.getElementById('updVer');
+  const verPill = document.querySelector('.top .ver');
+  let updTimer = null, lastStatus = null;
+
+  function startUpdate() {
+    const s = lastStatus;
+    if (!s || !s.available) return;
+    if (!s.can_install) { window.open(s.page_url, '_blank'); return; }
+    if (!confirm(`Update PhoneDrop to ${s.latest}? It takes about a minute and PhoneDrop restarts by itself. Your settings are kept.`)) return;
+    fetch('/update-now', { method: 'POST' }).then(r => r.json()).then(showUpdate);
+  }
 
   function showUpdate(s) {
-    if (!s.available && s.state !== 'error') { upd.hidden = true; return; }
+    lastStatus = s;
+    const working = s.state === 'downloading' || s.state === 'installing';
+    // The quiet note next to the version (bottom) and a dot on the version label (top)
+    updNote.hidden = !s.available || working;
+    if (s.available) updVer.textContent = s.latest;
+    verPill.classList.toggle('has-update', !!s.available && !working);
+    verPill.title = s.available ? `PhoneDrop ${s.latest} is available` : '';
+    // The big card only shows while an update you started is running, or if it failed
+    if (!working && s.state !== 'error') { upd.hidden = true; return; }
     upd.hidden = false;
     updBar.hidden = true; updBtn.hidden = false; updBtn.disabled = false;
     if (s.state === 'downloading') {
@@ -345,23 +365,19 @@
       updTitle.textContent = `Installing PhoneDrop ${s.latest}…`;
       updSub.textContent = 'Click Yes if Windows asks for permission. PhoneDrop will restart by itself.';
       updBtn.hidden = true;
-    } else if (s.state === 'error') {
+    } else {
       updTitle.textContent = 'The update didn’t finish';
       updSub.textContent = s.error; updBtn.textContent = 'Try again';
-    } else {
-      updTitle.textContent = `PhoneDrop ${s.latest} is available`;
-      updSub.textContent = `You have ${s.current}. Updating takes about a minute; your settings are kept.`;
-      updBtn.textContent = s.can_install ? 'Update now' : 'Download';
+      updBtn.onclick = startUpdate;
     }
     clearTimeout(updTimer);
-    if (s.state === 'downloading' || s.state === 'installing') updTimer = setTimeout(pollUpdate, 1000);
-    updBtn.onclick = () => s.can_install
-      ? fetch('/update-now', { method: 'POST' }).then(r => r.json()).then(showUpdate)
-      : window.open(s.page_url, '_blank');
+    if (working) updTimer = setTimeout(pollUpdate, 1000);
   }
   const pollUpdate = () => fetch('/update-status', { cache: 'no-store' }).then(r => r.json()).then(showUpdate).catch(() => {});
   pollUpdate(); setInterval(pollUpdate, 60000);
 
+  document.getElementById('updLink').onclick = e => { e.preventDefault(); startUpdate(); };
+  verPill.onclick = () => { if (lastStatus && lastStatus.available) updNote.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   document.getElementById('checkUpd').onclick = async e => {
     e.preventDefault();
     checkMsg.textContent = '· checking…';

@@ -437,3 +437,15 @@ a.link:hover { text-decoration: underline; }
 
 #bigSend { margin-top: 12px; }
 #bigSetup { text-align: left; }
+
+/* PC: quiet "update available" note (blinking dot), never a pop-up */
+.upd-note { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: var(--text); font-weight: 600; }
+.upd-note[hidden] { display: none !important; }
+.blink-dot, .ver.has-update::after {
+  width: 8px; height: 8px; border-radius: 50%; background: #ec4899;
+  box-shadow: 0 0 0 0 rgba(236, 72, 153, .6); animation: blink 1.6s ease-in-out infinite;
+}
+.blink-dot { display: inline-block; }
+.ver.has-update { cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.ver.has-update::after { content: ""; display: inline-block; }
+@keyframes blink { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(236, 72, 153, .55); } 50% { opacity: .35; box-shadow: 0 0 0 5px rgba(236, 72, 153, 0); } }
