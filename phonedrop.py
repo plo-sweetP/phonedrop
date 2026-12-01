@@ -38,11 +38,11 @@ from outbox import Outbox, send_file
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.4.3"
+VERSION = "1.4.4"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
-SEND_SHORTCUT_LINK = ""
+SEND_SHORTCUT_LINK = "https://www.icloud.com/shortcuts/f0769da701a740e79c9ed65db28d8edf"
 SYNC_SHORTCUT_LINK = ""
 GET_SHORTCUT_LINK = ""
 
@@ -472,13 +472,12 @@ def pair_page():
                   ADDRESSES=addresses, FOLDER=esc(SAVE_DIR), VERSION=VERSION)
 
 
-def fast_path(link, name):
+def fast_path(link, name, after=""):
     """If a ready-made iCloud Shortcut link is configured, offer it above the manual steps."""
     if not link:
         return ""
-    return ('<div class="fast"><a class="btn wide" href="{}">Get &ldquo;{}&rdquo;</a>'
-            '<p>Tap <b>Add Shortcut</b>, and paste the links below when it asks. '
-            'Or build it yourself with the steps below.</p></div>').format(esc(link), name)
+    return ('<div class="fast"><a class="btn wide" href="{}">Get &ldquo;{}&rdquo;</a>{}'
+            '<p>Or build it yourself with the steps below.</p></div>').format(esc(link), name, after)
 
 
 GET_SHORTCUT_NAME = "Get from PC"
@@ -494,7 +493,15 @@ def phone_page(paired, base):
         UPLOAD=esc(address + "/upload"),
         LASTSYNC=esc(address + "/last-sync"),
         DONE=esc(address + "/sync-done"),
-        SEND_FAST=fast_path(SEND_SHORTCUT_LINK, "Send to PC via PhoneDrop"),
+        SEND_FAST=fast_path(SEND_SHORTCUT_LINK, "Share with PC via PhoneDrop", (
+            '<ol class="steps">'
+            '<li>Tap the button above, then <b>Add Shortcut</b>.</li>'
+            '<li>Copy your upload link: <button class="copy" type="button" data-copy="{0}">'
+            '<span>{0}</span><em>Copy</em></button></li>'
+            '<li>In <b>Shortcuts</b>, tap <span class="key">•••</span> on <b>Share with PC via PhoneDrop</b>, '
+            'tap <b>paste-your-upload-link-here</b>, delete it, and <b>paste</b>. Tap <b>Done</b>.</li>'
+            '</ol>').format(esc(address + "/upload"))),
+        SEND_OPEN="" if SEND_SHORTCUT_LINK else "open",
         SYNC_FAST=fast_path(SYNC_SHORTCUT_LINK, "Sync to PC"),
     )
     frompc = render("frompc.html", PENDING=esc(address + "/pending"),

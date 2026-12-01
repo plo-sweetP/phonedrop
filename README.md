@@ -82,11 +82,11 @@ It has **Copy** buttons for the exact links to paste. The same steps are below.
 
 Your links look like `http://phonedrop-my-pc.local:8765/s/AbC123…/upload`. They never change.
 
-### Send to PC via PhoneDrop (Photos share menu)
+### Share with PC via PhoneDrop (Photos share menu)
 
 1. On the PhoneDrop page, tap **Copy** next to your **upload link**.
 2. Open the **Shortcuts** app and tap **+** in the top-right corner.
-3. Tap the name at the top (*New Shortcut*), choose **Rename**, and type **Send to PC via PhoneDrop**.
+3. Tap the name at the top (*New Shortcut*), choose **Rename**, and type **Share with PC via PhoneDrop**.
 4. Tap **ⓘ** at the bottom (or tap the name at the top → **Details**), turn on **Show in Share Sheet**, then tap **Done**.
    Check: a gray **Receive … input from Share Sheet** block now appears at the top. *Shortcut Input* only exists once it's there.
 5. In the search bar at the bottom, type **Repeat with Each** and tap it. It should read *Repeat with each item in **Shortcut Input***.
@@ -111,7 +111,7 @@ End Repeat
 ```
 9. Tap **Done**.
 
-Use it: in **Photos**, select items → **Share** → scroll down → **Send to PC via PhoneDrop**.
+Use it: in **Photos**, select items → **Share** → scroll down → **Share with PC via PhoneDrop**.
 Photos are named by the date they were taken, for example `IMG_20260704_183015.jpg`.
 
 ### Sync to PC (one-tap button)
