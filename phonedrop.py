@@ -45,7 +45,7 @@ import logging  # noqa: E402
 logging.getLogger("asyncio").setLevel(logging.CRITICAL)
 logging.getLogger("zeroconf").setLevel(logging.CRITICAL)
 
-VERSION = "1.5.3"
+VERSION = "1.6.0"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -117,8 +117,21 @@ def load_index():
 INDEX = load_index()
 
 
+def hide(path):
+    """Give a file/folder the Windows 'hidden' attribute (names starting with '.' aren't hidden there)."""
+    if os.name == "nt":
+        try:
+            ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x2)  # FILE_ATTRIBUTE_HIDDEN
+        except Exception:
+            pass
+
+
 def save_index():
+    if os.name == "nt" and INDEX_PATH.exists():
+        # Windows won't let us overwrite a hidden file in place: make it normal, write, hide again.
+        ctypes.windll.kernel32.SetFileAttributesW(str(INDEX_PATH), 0x80)
     INDEX_PATH.write_text(json.dumps(INDEX), encoding="utf-8")
+    hide(INDEX_PATH)
 
 
 def set_save_folder(folder):
@@ -136,6 +149,7 @@ def set_save_folder(folder):
         CFG["save_folder"] = str(folder)
         CONFIG_PATH.write_text(json.dumps(CFG, indent=2), encoding="utf-8")
     print("  save folder changed to {}".format(folder))
+    CONVERTER.resume()
 
 
 DIALOG_LOCK = threading.Lock()
@@ -198,10 +212,13 @@ def clean_name(name):
     return name
 
 
+RESERVED = set()  # final .jpg paths of photos still being converted in the background
+
+
 def unique_path(stem, ext):
     path = SAVE_DIR / (stem + ext)
     n = 1
-    while path.exists():
+    while path.exists() or str(path) in RESERVED:
         path = SAVE_DIR / "{}_{}{}".format(stem, n, ext)
         n += 1
     return path
@@ -219,6 +236,66 @@ def heic_to_jpg(src, dst):
         if icc:
             kwargs["icc_profile"] = icc
         img.save(dst, "JPEG", **kwargs)
+
+
+class BackgroundConverter:
+    """Converts HEIC -> JPG after the phone already got its answer, so the next photo
+    can start uploading right away. Pending work is recorded in the index, so it
+    resumes after a restart."""
+
+    def __init__(self, workers=2):
+        from concurrent.futures import ThreadPoolExecutor
+        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="convert")
+        self.busy = 0
+        self.busy_lock = threading.Lock()
+
+    def submit(self, sha, src, dst, stem):
+        with self.busy_lock:
+            self.busy += 1
+        self.pool.submit(self._run, sha, src, dst, stem)
+
+    def _run(self, sha, src, dst, stem):
+        part = os.path.join(os.path.dirname(dst), "." + os.path.basename(dst) + ".part")
+        try:
+            heic_to_jpg(src, part)
+            os.replace(part, dst)
+            os.remove(src)
+        except Exception as exc:  # keep the original if conversion fails
+            print("  HEIC conversion failed for {} ({}), keeping the original".format(os.path.basename(dst), exc))
+            for p in (part,):
+                if os.path.exists(p):
+                    os.remove(p)
+            with LOCK:
+                keep = unique_path(stem, ".heic")
+                if os.path.exists(src):
+                    os.replace(src, str(keep))
+                    INDEX["hashes"][sha] = keep.name
+        finally:
+            with LOCK:
+                RESERVED.discard(dst)
+                INDEX.setdefault("pending", {}).pop(sha, None)
+                save_index()
+            with self.busy_lock:
+                self.busy -= 1
+
+    def resume(self):
+        """Finish conversions that were interrupted (PhoneDrop closed or the PC shut down)."""
+        with LOCK:
+            jobs = dict(INDEX.get("pending", {}))
+        for sha, job in jobs.items():
+            if os.path.exists(job["src"]):
+                with LOCK:
+                    RESERVED.add(job["dst"])
+                self.submit(sha, job["src"], job["dst"], job.get("stem") or "IMG")
+            else:
+                with LOCK:
+                    INDEX["pending"].pop(sha, None)
+                    save_index()
+        if jobs:
+            print("  resuming {} unfinished photo conversion(s)".format(len(jobs)))
+
+
+CONVERTER = BackgroundConverter()
 
 
 def capture_time(path, ext):
@@ -277,19 +354,25 @@ def store_upload(rfile, length, filename):
             prefix = "VID" if ext in (".mov", ".mp4", ".m4v") else "IMG"
             stem = (taken or datetime.now()).strftime(prefix + "_%Y%m%d_%H%M%S")
 
-        with LOCK:
-            if ext == ".heic" and CFG["convert_heic_to_jpg"]:
+        if ext == ".heic" and CFG["convert_heic_to_jpg"]:
+            # Answer the phone now; convert to JPG in the background.
+            with LOCK:
                 final = unique_path(stem, ".jpg")
-                try:
-                    heic_to_jpg(tmp, str(final))
-                    os.remove(tmp)
-                except Exception as exc:  # keep the original if conversion fails
-                    print("  HEIC conversion failed ({}), keeping original".format(exc))
-                    final = unique_path(stem, ".heic")
-                    os.replace(tmp, str(final))
-            else:
-                final = unique_path(stem, ext)
-                os.replace(tmp, str(final))
+                RESERVED.add(str(final))
+                parked = SAVE_DIR / ".converting"
+                if not parked.exists():
+                    parked.mkdir()
+                    hide(parked)
+                src = parked / (sha + ".heic")
+                os.replace(tmp, str(src))
+                INDEX["hashes"][sha] = final.name
+                INDEX.setdefault("pending", {})[sha] = {"src": str(src), "dst": str(final), "stem": stem}
+                save_index()
+            CONVERTER.submit(sha, str(src), str(final), stem)
+            return {"status": "saved", "file": final.name}
+        with LOCK:
+            final = unique_path(stem, ext)
+            os.replace(tmp, str(final))
             INDEX["hashes"][sha] = final.name
             save_index()
         return {"status": "saved", "file": final.name}
@@ -941,6 +1024,7 @@ def main():
         return
     for p in send_paths:
         OUTBOX.add_path(p)
+    CONVERTER.resume()
     LOCAL.start()
     atexit.register(LOCAL.stop)
     secure_server = start_secure_server()
