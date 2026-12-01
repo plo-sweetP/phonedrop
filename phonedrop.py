@@ -45,7 +45,7 @@ import logging  # noqa: E402
 logging.getLogger("asyncio").setLevel(logging.CRITICAL)
 logging.getLogger("zeroconf").setLevel(logging.CRITICAL)
 
-VERSION = "1.5.2"
+VERSION = "1.5.3"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.

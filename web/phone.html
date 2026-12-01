@@ -34,7 +34,17 @@
     <input id="pick" type="file" accept="image/*,image/heic,image/heif,video/*,video/quicktime,video/mp4" multiple hidden>
     <h2 id="heroTitle">Tap to send</h2>
     <div id="heroSub" class="muted">Pick photos &amp; videos. They'll land on <b>{{PC}}</b>.</div>
-    <div class="muted small picktip">Lots of photos? Pick about <b>50 at a time</b>. After you tap ✓, iPhone prepares every file before PhoneDrop gets them, and huge picks (especially videos) can take minutes.</div>
+    <div class="muted small picktip">Up to about 50 at a time. For more, use <b>Send a big batch</b>: it sends one at a time, so there's no limit.</div>
+    <button id="bigSend" class="btn wide ghost" type="button">Send a big batch (100+) →</button>
+    <details class="guide" id="bigSetup">
+      <summary>One-time setup for big batches<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 6 6 6-6 6"/></svg></summary>
+      <ol class="steps">
+        <li>Open <b>Shortcuts</b> and tap <span class="key">•••</span> on <b>Share with PC via PhoneDrop</b>.</li>
+        <li>In the gray <b>Receive</b> block at the top, tap the blue word after <i>If there's no input:</i> (it says <b>Continue</b>) and choose <b>Ask For Photos</b>. Tap <b>Done</b>.</li>
+        <li>Back here, tap <b>Send a big batch</b>. Pick as many photos and videos as you like → <b>Add</b>. They're sent one by one; keep Shortcuts open until it brings you back here.</li>
+      </ol>
+      <p class="muted small">Why: when you tap ✓ on this page, iPhone prepares every picked file before handing them over, which can stall with hundreds. The shortcut sends them one at a time instead, as originals.</p>
+    </details>
 
     <div id="progress" class="progress">
       <div class="bar"><div id="fill"></div></div>
@@ -492,6 +502,28 @@
     $('done').classList.add('show');
     if (failed) $('retryFailed').onclick = () => sendFiles(failedFiles);
     if (navigator.vibrate) navigator.vibrate(30);
+  }
+
+  // Big batches: run "Share with PC via PhoneDrop" in the Shortcuts app with no input,
+  // so its "Ask For Photos" picker opens and it sends one file at a time.
+  const bigBtn = $('bigSend');
+  if (bigBtn) {
+    if (!TOKEN) bigBtn.hidden = true;
+    bigBtn.onclick = () => {
+      const back = location.origin + location.pathname + '?k=' + encodeURIComponent(TOKEN);
+      location.href = 'shortcuts://x-callback-url/run-shortcut?name=' + encodeURIComponent('Share with PC via PhoneDrop') +
+        '&x-success=' + encodeURIComponent(back + '&big=done') +
+        '&x-cancel=' + encodeURIComponent(back) +
+        '&x-error=' + encodeURIComponent(back + '&big=setup');
+    };
+    const big = qs.get('big');
+    if (big === 'setup') { $('bigSetup').open = true; }
+    if (big === 'done') {
+      $('doneTitle').textContent = 'Big batch finished';
+      $('doneSub').innerHTML = 'Check your PC for the new photos. Nothing sent? Do the one-time setup below (<i>Ask For Photos</i>).';
+      $('done').classList.add('show');
+    }
+    if (big) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]big=[^&]*/, '') + location.hash);
   }
 
   $('pick').addEventListener('change', e => {

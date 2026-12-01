@@ -434,3 +434,6 @@ a.link:hover { text-decoration: underline; }
 .ver { display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 8px; vertical-align: 3px;
   font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--muted); background: var(--chip); }
 .picktip { margin-top: 10px; }
+
+#bigSend { margin-top: 12px; }
+#bigSetup { text-align: left; }

@@ -62,6 +62,14 @@ The page shows a green **✓ Permanent address** note when this is working.
 If it shows an orange warning instead, your network blocks device names. This is common on guest networks and some mesh routers.
 Everything still works, but the address can change. To prevent that, reserve an IP for your PC in your router's settings, often called *DHCP reservation*.
 
+### Sending hundreds of photos
+
+The **Tap to send** button is best for up to about 50 at a time. After you tap ✓, iPhone prepares every picked file before handing them to the page, and that can stall with hundreds.
+
+For big batches, use **Send a big batch (100+)** on the iPhone page. It runs **Share with PC via PhoneDrop** in the Shortcuts app, lets you pick any number of photos and videos, and sends them **one at a time** as originals, so there's no limit. It brings you back to PhoneDrop when it's done.
+
+One-time setup: in Shortcuts, tap **•••** on **Share with PC via PhoneDrop**. In the gray **Receive** block, set *If there's no input* to **Ask For Photos**.
+
 ## Send from your PC to your iPhone
 
 1. On the PhoneDrop page on your PC, click the pink **Send to iPhone** tab, then drop photos and videos in.
