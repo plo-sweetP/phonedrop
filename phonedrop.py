@@ -39,6 +39,12 @@ from tls import LocalTLS
 
 pillow_heif.register_heif_opener()
 
+# zeroconf sometimes logs a harmless KeyError from its DNS-cache cleanup (an IPv6
+# address expiring). It doesn't affect anything; keep it out of phonedrop.log.
+import logging  # noqa: E402
+logging.getLogger("asyncio").setLevel(logging.CRITICAL)
+logging.getLogger("zeroconf").setLevel(logging.CRITICAL)
+
 VERSION = "1.5.1"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
