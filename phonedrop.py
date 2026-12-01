@@ -38,7 +38,7 @@ from outbox import Outbox, send_file
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.4.5"
+VERSION = "1.4.6"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -712,6 +712,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 print("  ! upload failed: {}".format(exc))
                 return self._json(500, {"error": str(exc)})
+            if result["status"] == "saved":
+                NOTIFY.received(result["file"])
             mark = "+" if result["status"] == "saved" else "="
             print("  {} {}  ({:.1f} MB)".format(mark, result["file"], length / 1e6))
             return self._json(200, result)
@@ -725,6 +727,44 @@ class Handler(BaseHTTPRequestHandler):
             save_index()
         print("  sync finished, marked {}".format(INDEX["last_sync"]))
         return self._send(200, INDEX["last_sync"], "text/plain; charset=utf-8")
+
+
+class ReceivedNotifier:
+    """One Windows notification per batch: '5 photos received from iPhone'."""
+    QUIET = 4.0  # seconds after the last file before notifying
+
+    def __init__(self):
+        self.icon = None
+        self.photos = self.videos = 0
+        self.timer = None
+        self.lock = threading.Lock()
+
+    def received(self, name):
+        with self.lock:
+            if os.path.splitext(name)[1].lower() in VIDEO_EXTS:
+                self.videos += 1
+            else:
+                self.photos += 1
+            if self.timer:
+                self.timer.cancel()
+            self.timer = threading.Timer(self.QUIET, self._fire)
+            self.timer.daemon = True
+            self.timer.start()
+
+    def _fire(self):
+        with self.lock:
+            p, v = self.photos, self.videos
+            self.photos = self.videos = 0
+        parts = [n for n in ("{} photo{}".format(p, "" if p == 1 else "s") if p else "",
+                             "{} video{}".format(v, "" if v == 1 else "s") if v else "") if n]
+        if self.icon and parts:
+            try:
+                self.icon.notify("Saved to {}".format(SAVE_DIR), "{} received from iPhone".format(" and ".join(parts)))
+            except Exception:
+                pass
+
+
+NOTIFY = ReceivedNotifier()
 
 
 def pair_url():
@@ -769,6 +809,7 @@ def run_tray(server):
         pystray.MenuItem("Quit PhoneDrop", lambda *_: shutdown()),
     )
     icon = pystray.Icon("PhoneDrop", draw_icon(64, rounded=True), "PhoneDrop - ready to receive", menu)
+    NOTIFY.icon = icon
     UPDATER.quit_app = shutdown
     UPDATER.on_change = icon.update_menu
 

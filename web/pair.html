@@ -162,6 +162,29 @@
     setTimeout(() => { label.textContent = 'Change…'; }, 2000);
   };
 
+  // Green "received" banner
+  const toast = document.createElement('button');
+  toast.type = 'button'; toast.className = 'toast'; toast.hidden = true;
+  document.body.appendChild(toast);
+  let toastTimer = null, toastCount = 0, toastVideos = 0;
+  function showReceived(names) {
+    const vids = names.filter(n => /\.(mov|mp4|m4v|3gp)$/i.test(n)).length;
+    toastCount += names.length; toastVideos += vids;   // add up if more arrive while it's showing
+    const photos = toastCount - toastVideos;
+    const parts = [photos && `${photos} photo${photos === 1 ? '' : 's'}`, toastVideos && `${toastVideos} video${toastVideos === 1 ? '' : 's'}`].filter(Boolean);
+    toast.innerHTML = `<span class="toast-check">✓</span><span><b>${parts.join(' and ')} received from iPhone</b>` +
+      `<small>Saved to your iPhone Drop folder. Click to see them.</small></span>`;
+    toast.hidden = false;
+    toast.classList.remove('out'); void toast.offsetWidth; toast.classList.add('in');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 6000);
+  }
+  function hideToast() {
+    toast.classList.remove('in'); toast.classList.add('out');
+    setTimeout(() => { toast.hidden = true; toastCount = toastVideos = 0; }, 350);
+  }
+  toast.onclick = () => { hideToast(); if (typeof setTab === 'function') setTab('receive'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
   async function refresh() {
     let j;
     try { j = await (await fetch('/recent', { cache: 'no-store' })).json(); } catch (e) { return; }
@@ -171,7 +194,11 @@
     if (!change.disabled) folderPath.textContent = j.folder;
     empty.style.display = j.files.length ? 'none' : '';
     const names = j.files.map(f => f.name);
-    if (names.join('|') === [...known].join('|')) return;
+    if (names.join('|') === [...known].join('|')) { first = false; return; }
+    if (!first) {
+      const fresh = names.filter(n => !known.has(n));
+      if (fresh.length) showReceived(fresh);
+    }
     feed.innerHTML = '';
     for (const f of j.files) {
       const t = document.createElement('div');
