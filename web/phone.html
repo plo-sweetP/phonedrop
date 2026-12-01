@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="/style.css">
 <title>PhoneDrop</title>
 </head>
-<body data-local="{{LOCAL}}">
+<body data-local="{{LOCAL}}" data-secure="{{SECURE}}">
 <main>
   <header class="top">
     <img src="/icon.png" alt="">
@@ -91,14 +91,26 @@
   // Switch to the permanent .local name if this phone can reach it, so the
   // Home Screen icon and Shortcut address survive the PC getting a new number.
   const LOCAL = document.body.dataset.local;
+  const SECURE_URL = document.body.dataset.secure;
   const onLocal = location.hostname.endsWith('.local');
-  if (TOKEN && LOCAL && !onLocal) {
+  const onSecure = location.protocol === 'https:';
+  let secureWanted = false;
+  try {
+    if (qs.get('secure') === 'off') localStorage.removeItem('pd_secure');
+    secureWanted = localStorage.getItem('pd_secure') === '1';
+  } catch (e) {}
+  // Can this phone reach that address? (For https this also proves the certificate is trusted.)
+  async function reachable(base, ms = 2500) {
     const ctl = new AbortController();
-    setTimeout(() => ctl.abort(), 2500);
-    fetch(LOCAL + '/ping', { cache: 'no-store', signal: ctl.signal })
-      .then(r => r.ok && location.replace(LOCAL + location.pathname + location.search + location.hash))
-      .catch(() => {});  // name not reachable on this network: keep the number address
+    const t = setTimeout(() => ctl.abort(), ms);
+    try { return (await fetch(base + '/ping', { cache: 'no-store', signal: ctl.signal })).ok; }
+    catch (e) { return false; } finally { clearTimeout(t); }
   }
+  const here = () => location.pathname + location.search.replace(/[?&]secure=off/, '') + location.hash;
+  if (TOKEN && !onSecure) (async () => {
+    if (secureWanted && SECURE_URL && await reachable(SECURE_URL)) return location.replace(SECURE_URL + here());
+    if (LOCAL && !onLocal && await reachable(LOCAL)) location.replace(LOCAL + here());
+  })();
   const note = $('addrNote');
   if (note) {
     note.className = 'addr-note ' + (onLocal ? 'good' : 'warn');
@@ -211,6 +223,60 @@
       if (push) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]frompc=[^&]*/, '') + (on ? '#frompc' : ''));
       pollPc();
     }
+    // ---- Secure mode (optional, opt-in)
+    const canShareFiles = onSecure && !!navigator.canShare && (() => {
+      try { return navigator.canShare({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] }); }
+      catch (e) { return false; }
+    })();
+    $('secCard').hidden = onSecure || !SECURE_URL;
+    $('secOn').hidden = !onSecure;
+    $('secStart').onclick = () => { $('secSteps').hidden = false; $('secStart').hidden = true; };
+    $('secCheck').onclick = async () => {
+      const msg = $('secMsg'), btn = $('secCheck');
+      btn.disabled = true; btn.textContent = 'Checking…'; msg.hidden = true;
+      if (await reachable(SECURE_URL, 4000)) {
+        try { localStorage.setItem('pd_secure', '1'); } catch (e) {}
+        location.replace(SECURE_URL + location.pathname + '?k=' + encodeURIComponent(TOKEN) + '#frompc');
+        return;
+      }
+      btn.disabled = false; btn.textContent = 'Turn on secure mode';
+      msg.hidden = false;
+      msg.innerHTML = "Not trusted yet. Check steps 2 and 3: the profile must be <b>installed</b>, and " +
+        "<b>PhoneDrop</b> must be switched on under Certificate Trust Settings.";
+    };
+    $('secOff').onclick = e => {
+      e.preventDefault();
+      location.href = (LOCAL || ('http://' + location.hostname + ':8765')) + location.pathname +
+        '?k=' + encodeURIComponent(TOKEN) + '&secure=off#frompc';
+    };
+
+    // In secure mode, files are fetched ahead of time so one tap can open the share sheet
+    // ("Save N Items"). They're only marked delivered after the share sheet finishes.
+    let prep = { sig: null, files: [], ids: [], busy: false, ready: false, tooBig: false };
+    async function prepare(items) {
+      const sig = items.map(i => i.id).join(',');
+      if (sig === prep.sig) return;
+      const mine = prep = { sig, files: [], ids: [], busy: true, ready: false, tooBig: false };
+      if (items.reduce((a, i) => a + i.size, 0) > 1.5e9) { mine.tooBig = true; mine.busy = false; return; }
+      const btn = $('pcSaveAll');
+      for (let n = 0; n < items.length; n++) {
+        if (prep !== mine) return;  // the list changed meanwhile
+        btn.disabled = true; btn.textContent = `Getting ready… ${n + 1} of ${items.length}`;
+        const i = items[n];
+        try {
+          const r = await fetch(`/outbox/${i.id}/${encodeURIComponent(i.name)}?k=${encodeURIComponent(TOKEN)}&nomark=1`);
+          if (!r.ok) continue;
+          const b = await r.blob();
+          mine.files.push(new File([b], i.name, { type: b.type || 'application/octet-stream' }));
+          mine.ids.push(i.id);
+        } catch (e) {}
+      }
+      mine.busy = false; mine.ready = true;
+      btn.disabled = false;
+      btn.textContent = mine.files.length === 1 ? 'Save to Photos' : `Save all ${mine.files.length} to Photos`;
+    }
+    const shareReady = () => canShareFiles && prep.ready && !prep.tooBig && prep.files.length > 0;
+
     banner.onclick = () => setPink(true);
     pTabGet.onclick = () => setPink(true);
     pTabSend.onclick = () => setPink(false);
@@ -218,6 +284,14 @@
     requestAnimationFrame(() => placeTabs(document.body.classList.contains('pink')));
 
     $('pcSaveAll').onclick = () => {
+      if (shareReady()) {
+        const ids = prep.ids.join(',');
+        navigator.share({ files: prep.files })
+          .then(() => fetch('/delivered?k=' + encodeURIComponent(TOKEN) + '&ids=' + ids, { method: 'POST' }))
+          .then(() => { prep.sig = null; pollPc(); })
+          .catch(() => {});  // closed the share sheet: nothing saved, nothing marked
+        return;
+      }
       // Run the "Get from PC" Shortcut, then come back here (x-callback-url).
       const back = location.origin + location.pathname + '?k=' + encodeURIComponent(TOKEN);
       // Hand the Shortcut the pickup link so the shared Shortcut needs no link inside it:
@@ -250,7 +324,12 @@
       $('pcSub').textContent = pending.length ? 'Full quality, exactly as they are on your PC.'
         : items.length ? 'Everything your PC sent is saved.' : 'Nothing waiting right now.';
       $('pcSaveAll').hidden = $('pcSaveHint').hidden = !saveable.length;
-      $('pcSaveAll').textContent = saveable.length === 1 ? 'Save to Photos' : `Save all ${saveable.length} to Photos`;
+      if (!(canShareFiles && prep.busy))
+        $('pcSaveAll').textContent = saveable.length === 1 ? 'Save to Photos' : `Save all ${saveable.length} to Photos`;
+      if (canShareFiles && onPink && saveable.length) prepare(saveable);
+      $('pcSaveHint').innerHTML = canShareFiles && !prep.tooBig
+        ? 'Opens the iPhone share sheet: tap <b>Save ' + saveable.length + ' Item' + (saveable.length === 1 ? '' : 's') + '</b>.'
+        : $('pcSaveHint').dataset.orig || ($('pcSaveHint').dataset.orig = $('pcSaveHint').innerHTML);
       $('pcEmpty').hidden = items.length > 0;
       $('pcDoneCard').classList.toggle('show', !pending.length && items.length > 0);
 

@@ -35,10 +35,11 @@ from icon import draw_icon
 from updater import Updater
 from winfocus import open_folder_in_front
 from outbox import Outbox, send_file
+from tls import LocalTLS
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.4.7"
+VERSION = "1.5.0"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -387,6 +388,8 @@ class LocalName:
                 self.zc.update_service(self.info)
                 self.ip = ip
                 print("  network address changed to {}; {}.local updated".format(ip, LOCAL_NAME))
+                if SECURE["active"]:
+                    TLS.ensure_server_cert(*tls_names())
             except Exception as exc:
                 print("  ! could not update .local name: {}".format(exc))
 
@@ -400,6 +403,37 @@ class LocalName:
 
 
 LOCAL = LocalName()
+
+# ---- Secure mode (optional): https with PhoneDrop's own certificate, see tls.py
+HTTPS_PORT = CFG.get("https_port") or CFG["port"] + 1
+TLS = LocalTLS(DATA_DIR, PC_NAME)
+SECURE = {"active": False}
+
+
+def tls_names():
+    return [LOCAL_NAME + ".local", "localhost"], sorted({lan_ip(), "127.0.0.1"})
+
+
+def secure_base():
+    # Prefer the permanent name; fall back to the number address (also in the certificate).
+    host = LOCAL_NAME + ".local" if LOCAL.active else lan_ip()
+    return "https://{}:{}".format(host, HTTPS_PORT)
+
+
+def start_secure_server():
+    """Serve the same pages over https on HTTPS_PORT. Returns the server or None."""
+    try:
+        TLS.ensure_server_cert(*tls_names())
+        srv = ThreadingHTTPServer(("0.0.0.0", HTTPS_PORT), Handler)
+        # Handshake happens in each request's thread, so a slow phone can't block others.
+        srv.socket = TLS.ssl_context().wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
+        srv.handle_error = lambda request, address: None  # untrusted-cert probes etc. are normal
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        SECURE["active"] = True
+        return srv
+    except Exception as exc:
+        print("  ! secure mode unavailable: {}".format(exc))
+        return None
 
 
 def local_base():
@@ -485,8 +519,9 @@ GET_SHORTCUT_NAME = "Get from PC"
 
 def phone_page(paired, base):
     local = esc(local_base()) if LOCAL.active else ""
+    secure = esc(secure_base()) if SECURE["active"] else ""
     if not paired:
-        return render("phone.html", PC=esc(PC_NAME), SHORTCUTS="", FROMPC="", LOCAL=local)
+        return render("phone.html", PC=esc(PC_NAME), SHORTCUTS="", FROMPC="", LOCAL=local, SECURE=secure)
     address = shortcut_address(base)
     shortcuts = render(
         "shortcuts.html",
@@ -504,11 +539,11 @@ def phone_page(paired, base):
         SEND_OPEN="" if SEND_SHORTCUT_LINK else "open",
         SYNC_FAST=fast_path(SYNC_SHORTCUT_LINK, "Sync to PC"),
     )
-    frompc = render("frompc.html", PENDING=esc(address + "/pending"),
+    frompc = render("frompc.html", PENDING=esc(address + "/pending"), PC=esc(PC_NAME),
                     GETNAME=esc(GET_SHORTCUT_NAME), GET_FAST=fast_path(GET_SHORTCUT_LINK, GET_SHORTCUT_NAME, (
                         '<p>Tap it, then <b>Add Shortcut</b>. Nothing to paste: PhoneDrop hands it your link. '
                         'Then come back and tap <b>Save all to Photos</b>.</p>')))
-    return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts, FROMPC=frompc, LOCAL=local)
+    return render("phone.html", PC=esc(PC_NAME), SHORTCUTS=shortcuts, FROMPC=frompc, LOCAL=local, SECURE=secure)
 
 
 def outbox_entry(item, base=None):
@@ -568,7 +603,7 @@ class Handler(BaseHTTPRequestHandler):
         """Address the phone used: keep the permanent .local name if it came in that way."""
         host = (self.headers.get("Host") or "").lower()
         if re.fullmatch(r"[a-z0-9-]+\.local(:\d+)?", host):
-            return "http://" + host
+            return "http://{}:{}".format(host.split(":")[0], CFG["port"])
         return base_url()
 
     def do_GET(self):
@@ -579,6 +614,8 @@ class Handler(BaseHTTPRequestHandler):
             if "k" in self._query() or self.path.startswith("/s/"):
                 return self._send(403, DENIED_PAGE)
             return self._send(200, phone_page(paired=False, base=self._base()))
+        if path == "/phonedrop.mobileconfig":
+            return self._send(200, TLS.mobileconfig(), "application/x-apple-aspen-config")
         if path == "/style.css":
             return self._send(200, (WEB_DIR / "style.css").read_bytes(), "text/css; charset=utf-8")
         if path in ("/icon.png", "/apple-touch-icon.png", "/favicon.ico"):
@@ -622,7 +659,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not item or not Path(item["path"]).is_file():
                     return self._send(404, "This file is no longer waiting on the PC.", "text/plain")
                 try:
-                    send_file(self, item, lambda: self._delivered(item))
+                    nomark = self._query().get("nomark") == "1"
+                    send_file(self, item, (lambda: None) if nomark else (lambda: self._delivered(item)))
                 except (ConnectionError, OSError):
                     pass  # phone stopped downloading (e.g. a video preview); not delivered yet
                 return None
@@ -719,6 +757,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, result)
         if path == "/sync-done":
             return self._mark_synced()
+        if path == "/delivered":  # secure mode: the share sheet saved these
+            ids = [i for i in self._query().get("ids", "").split(",") if i]
+            for item_id in ids:
+                item = OUTBOX.get(item_id)
+                if item:
+                    self._delivered(item)
+            return self._json(200, {"ok": True, "marked": len(ids)})
         self._json(404, {"error": "not found"})
 
     def _mark_synced(self):
@@ -771,7 +816,7 @@ def pair_url():
     return "http://localhost:{}/pair".format(CFG["port"])
 
 
-def run_tray(server):
+def run_tray(server, secure_server=None):
     """Show a system-tray icon. Returns False if pystray isn't available."""
     try:
         import pystray
@@ -784,6 +829,8 @@ def run_tray(server):
         icon.stop()
         LOCAL.stop()
         server.shutdown()
+        if secure_server:
+            secure_server.shutdown()
 
     def check_updates(*_):
         def run():
@@ -848,6 +895,13 @@ def self_test():
     except Exception as exc:
         problems.append("HEIC: {}".format(exc))
     try:
+        test_tls = LocalTLS(Path(tempfile.mkdtemp()), "self-test")
+        test_tls.ensure_server_cert(["phonedrop-test.local"], ["127.0.0.1"])
+        test_tls.ssl_context()
+        test_tls.mobileconfig()
+    except Exception as exc:
+        problems.append("secure mode: {}".format(exc))
+    try:
         import zeroconf
         zeroconf.Zeroconf  # make sure the package actually loaded
     except Exception as exc:
@@ -880,12 +934,15 @@ def main():
         OUTBOX.add_path(p)
     LOCAL.start()
     atexit.register(LOCAL.stop)
+    secure_server = start_secure_server()
     if "--no-update-check" not in sys.argv and not CFG.get("disable_update_check"):
         UPDATER.start_background(prompt=True)
     print("PhoneDrop {} is running.".format(VERSION))
     print("  Phone page : {}".format(phone_url()))
     if LOCAL.active:
         print("  Permanent  : {}  (works even if the number address changes)".format(local_base()))
+    if SECURE["active"]:
+        print("  Secure     : {}  (optional secure mode)".format(secure_base()))
     print("  Saving to  : {}".format(SAVE_DIR))
     print("  Pair page  : {}  (QR code)".format(pair_url()))
     print("Close this window (or Quit from the tray icon) to stop.\n")
@@ -902,7 +959,7 @@ def main():
         return
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        if not run_tray(server):
+        if not run_tray(server, secure_server):
             threading.Event().wait()  # no tray available: run until the window is closed
     except KeyboardInterrupt:
         pass

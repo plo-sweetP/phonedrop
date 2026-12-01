@@ -75,6 +75,22 @@ Without it, you can still save items one at a time: tap a photo → press and ho
 The PC shows each file as *Waiting* until it's on the iPhone, then as *On iPhone ✓*.
 Types the Photos app can't open, like MKV or WebM, are marked; they can still be downloaded on the phone.
 
+### Secure mode (optional): save without opening Shortcuts
+
+Normally, **Save all to Photos** briefly opens the Shortcuts app.
+Turn on **secure mode** once, and saving happens right in PhoneDrop: the iPhone share sheet opens, you tap **Save N Items**, and you're done.
+
+On the iPhone, open **Get from PC** → **Enable secure mode (https)** and follow the 4 steps:
+
+1. **Download profile** → **Allow** → **Close**.
+2. **Settings** → **Profile Downloaded** → **Install**, enter your passcode, then **Install**. iOS says "Not Verified" because the certificate was made by your own PC; that's expected.
+3. **Settings** → **General** → **About** → **Certificate Trust Settings** → turn on **PhoneDrop on <your PC>**.
+4. Back in PhoneDrop, tap **Turn on secure mode**.
+
+The certificate is created by PhoneDrop on your PC and is only valid for your PC on your Wi-Fi.
+You can turn secure mode off again on the same page.
+To remove it completely, delete the profile in **Settings → General → VPN & Device Management**.
+
 ## iPhone Shortcuts: quick setup
 
 The PhoneDrop page on your iPhone has **Get** buttons for both Shortcuts, so there's nothing to build:

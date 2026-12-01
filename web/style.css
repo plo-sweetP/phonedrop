@@ -409,3 +409,7 @@ a.link:hover { text-decoration: underline; }
   background: linear-gradient(140deg, var(--accent-1), var(--accent-2));
 }
 .empty { text-align: center; padding: 40px 10px; color: var(--muted); }
+
+/* iPhone: secure mode */
+.sec .btn.wide { margin-top: 12px; }
+.sec-on { margin: -4px 0 12px; text-align: center; font-size: 13px; color: var(--muted); }

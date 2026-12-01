@@ -32,6 +32,30 @@
       <div id="pcSaveHint" class="muted small" hidden>One tap with the <b>{{GETNAME}}</b> shortcut. First time? Set it up below.</div>
     </section>
 
+    <!-- Optional secure mode: save straight to Photos without the Shortcuts app -->
+    <section id="secCard" class="card sec" hidden>
+      <div class="cardhead">
+        <span class="ico green">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </span>
+        <div><h2>Save without opening Shortcuts</h2><div class="muted small">Turn on secure mode once, then saving stays right here.</div></div>
+      </div>
+      <button id="secStart" class="btn wide" type="button">Enable secure mode (https)</button>
+      <div id="secSteps" hidden>
+        <ol class="steps">
+          <li><b>Download the PhoneDrop profile</b>, then tap <b>Allow</b> → <b>Close</b>.
+            <a class="btn wide ghost" href="/phonedrop.mobileconfig">Download profile</a></li>
+          <li>Open the <b>Settings</b> app. Tap <b>Profile Downloaded</b> near the top → <b>Install</b> → enter your passcode → <b>Install</b> → <b>Done</b>.
+            <div class="muted small">iOS says "Not Verified": that's expected, because the certificate was made by your own PC.</div></li>
+          <li>In <b>Settings</b> → <b>General</b> → <b>About</b> → <b>Certificate Trust Settings</b> (at the very bottom), turn on <b>PhoneDrop on {{PC}}</b> → <b>Continue</b>.</li>
+          <li>Come back here and tap:
+            <button id="secCheck" class="btn wide" type="button">Turn on secure mode</button>
+            <div id="secMsg" class="addr-note warn" hidden></div></li>
+        </ol>
+      </div>
+    </section>
+    <div id="secOn" class="sec-on" hidden>🔒 Secure mode: saving stays in PhoneDrop · <a href="#" id="secOff" class="link">Turn off</a></div>
+
     <section id="pcDoneCard" class="card done">
       <div class="check">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
