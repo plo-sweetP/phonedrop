@@ -39,7 +39,7 @@ from tls import LocalTLS
 
 pillow_heif.register_heif_opener()
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 FROZEN = getattr(sys, "frozen", False)  # True when running from the installed PhoneDrop.exe
 
 # iCloud links to the shareable iOS Shortcuts. Leave empty to show build-it-yourself steps.
@@ -739,7 +739,9 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=open_folder_in_front, args=(SAVE_DIR,), daemon=True).start()
             return self._json(200, {"ok": True})
         if not authorized:
-            return self._json(403, {"error": "bad token - rescan the QR code"})
+            print("  ! rejected {} from {}: this phone isn't paired (scan the QR code again)".format(
+                path, self.client_address[0]))
+            return self._json(403, {"error": "not paired - scan the QR code on the PC again"})
         if path == "/upload":
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0:
@@ -748,7 +750,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = store_upload(self.rfile, length, name)
             except Exception as exc:
-                print("  ! upload failed: {}".format(exc))
+                print("  ! upload from {} failed ({} MB, {}): {}".format(
+                    self.client_address[0], round(length / 1e6, 1), unquote(name) or "unnamed", exc))
                 return self._json(500, {"error": str(exc)})
             if result["status"] == "saved":
                 NOTIFY.received(result["file"])

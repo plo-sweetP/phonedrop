@@ -413,3 +413,19 @@ a.link:hover { text-decoration: underline; }
 /* iPhone: secure mode */
 .sec .btn.wide { margin-top: 12px; }
 .sec-on { margin: -4px 0 12px; text-align: center; font-size: 13px; color: var(--muted); }
+
+/* iPhone: sending in progress (spinner on the big button) */
+.send.busy { pointer-events: none; }
+.send.busy svg { display: none; }
+.send.busy::after {
+  content: ""; position: absolute; inset: 26%; border-radius: 50%;
+  border: 6px solid rgba(255, 255, 255, .25); border-top-color: #fff;
+  animation: spin .85s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.tile.more { animation: none; }
+.tile.more .icon { flex-direction: column; gap: 2px; display: flex; align-items: center; justify-content: center; color: var(--text); }
+.tile.more b { font-size: 22px; }
+.tile.more span { font-size: 12px; color: var(--muted); }
+#doneSub .btn { padding: 7px 12px; margin-left: 6px; font-size: 13px; vertical-align: middle; }
+.bigtip { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--chip); font-size: 13px; color: var(--muted); }
