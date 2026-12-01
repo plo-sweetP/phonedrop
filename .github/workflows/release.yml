@@ -32,6 +32,13 @@ jobs:
           $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '' }
           if ($version) { ./build.ps1 -Python python -Version $version } else { ./build.ps1 -Python python }
 
+      - name: Self-test the built app (HTTPS update check, HEIC, zeroconf)
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\PhoneDrop\PhoneDrop.exe -ArgumentList '--self-test' -Wait -PassThru
+          Get-Content "$env:APPDATA\PhoneDrop\phonedrop.log" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "self-test failed (exit code $($p.ExitCode))" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: PhoneDrop-Setup

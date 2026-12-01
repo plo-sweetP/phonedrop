@@ -35,6 +35,7 @@ Invoke-Py @('-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed',
     '--add-data', 'web;web',
     '--collect-all', 'pillow_heif',
     '--collect-all', 'zeroconf',
+    '--collect-data', 'certifi',
     '--hidden-import', 'pystray._win32',
     '--distpath', 'dist', '--workpath', 'build',
     'phonedrop.py')

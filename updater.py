@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import tempfile
 import threading
 import time
@@ -18,6 +19,24 @@ REPO = "plo-sweetP/phonedrop"
 API_URL = "https://api.github.com/repos/{}/releases/latest".format(REPO)
 ASSET_RE = re.compile(r"^PhoneDrop-Setup-[\d.]+\.exe$")
 CHECK_EVERY = 12 * 3600
+
+
+def _ssl_context():
+    """HTTPS trust store. Prefer certifi's CA bundle (shipped inside the .exe): the
+    Windows store on some PCs lacks GitHub's intermediate certificate, which made
+    update checks fail with CERTIFICATE_VERIFY_FAILED."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+SSL_CONTEXT = _ssl_context()
+
+
+def _open(req, timeout):
+    return urllib.request.urlopen(req, timeout=timeout, context=SSL_CONTEXT)
 
 
 def parse_version(text):
@@ -73,7 +92,7 @@ class Updater:
         try:
             req = urllib.request.Request(API_URL, headers={
                 "Accept": "application/vnd.github+json", "User-Agent": "PhoneDrop-updater"})
-            with urllib.request.urlopen(req, timeout=15) as r:
+            with _open(req, 15) as r:
                 rel = json.loads(r.read().decode("utf-8"))
             self.latest = (rel.get("tag_name") or "").lstrip("v") or None
             self.page_url = rel.get("html_url") or self.page_url
@@ -163,7 +182,7 @@ class Updater:
         req = urllib.request.Request(a["url"], headers={"User-Agent": "PhoneDrop-updater"})
         sha = hashlib.sha256()
         got = 0
-        with urllib.request.urlopen(req, timeout=60) as r, open(dest + ".part", "wb") as out:
+        with _open(req, 60) as r, open(dest + ".part", "wb") as out:
             total = int(r.headers.get("Content-Length") or a.get("size") or 0)
             while True:
                 chunk = r.read(256 * 1024)

@@ -835,7 +835,30 @@ def send_paths_to_running_app(paths):
         return json.loads(r.read().decode("utf-8")).get("added", 0)
 
 
+def self_test():
+    """`PhoneDrop.exe --self-test`: run in CI on the built app. Exit code 0 = all good."""
+    problems = []
+    UPDATER.check()
+    if UPDATER.error or not UPDATER.latest:
+        problems.append("update check: " + (UPDATER.error or "no release found"))
+    try:
+        buf = io.BytesIO()
+        pillow_heif.from_pillow(Image.new("RGB", (8, 8), (200, 50, 50))).save(buf, quality=50)
+        Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
+    except Exception as exc:
+        problems.append("HEIC: {}".format(exc))
+    try:
+        import zeroconf
+        zeroconf.Zeroconf  # make sure the package actually loaded
+    except Exception as exc:
+        problems.append("zeroconf: {}".format(exc))
+    print("self-test: " + ("OK (latest release {})".format(UPDATER.latest) if not problems else "; ".join(problems)))
+    return 0 if not problems else 1
+
+
 def main():
+    if "--self-test" in sys.argv:
+        sys.exit(self_test())
     port = CFG["port"]
     send_paths = [os.path.abspath(a) for a in sys.argv[1:] if not a.startswith("--")] \
         if "--send" in sys.argv else []
