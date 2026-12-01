@@ -198,23 +198,34 @@
       return [p && plural(p, 'photo'), v && plural(v, 'video')].filter(Boolean).join(' and ') || plural(items.length, 'file');
     };
 
+    const pTabSend = $('pTabSend'), pTabGet = $('pTabGet'), pTabInd = $('pTabInd');
+    function placeTabs(on) {
+      pTabSend.classList.toggle('on', !on); pTabGet.classList.toggle('on', on);
+      pTabInd.parentNode.classList.toggle('second', on);
+    }
     function setPink(on, push = true) {
       document.body.classList.toggle('pink', on);
+      placeTabs(on);
       fromPc.hidden = !on; sendMode.hidden = on;
       if (on) { banner.hidden = true; window.scrollTo(0, 0); }
       if (push) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]frompc=[^&]*/, '') + (on ? '#frompc' : ''));
       pollPc();
     }
     banner.onclick = () => setPink(true);
-    $('pcBack').onclick = () => setPink(false);
+    pTabGet.onclick = () => setPink(true);
+    pTabSend.onclick = () => setPink(false);
+    window.addEventListener('resize', () => placeTabs(document.body.classList.contains('pink')));
+    requestAnimationFrame(() => placeTabs(document.body.classList.contains('pink')));
 
     $('pcSaveAll').onclick = () => {
       // Run the "Get from PC" Shortcut, then come back here (x-callback-url).
       const back = location.origin + location.pathname + '?k=' + encodeURIComponent(TOKEN);
-      // The pickup link is passed in as the Shortcut's input, so the shared Shortcut
-      // doesn't need anyone's link inside it (its first URL is just "Shortcut Input").
+      // Hand the Shortcut the pickup link so the shared Shortcut needs no link inside it:
+      // copy it to the clipboard, and pass the clipboard as the Shortcut's input.
+      // Works whether the Shortcut's first URL is "Shortcut Input" or "Clipboard".
+      legacyCopy($('pcSaveAll').dataset.pending);
       location.href = 'shortcuts://x-callback-url/run-shortcut?name=' + encodeURIComponent(pcShortcut) +
-        '&input=text&text=' + encodeURIComponent($('pcSaveAll').dataset.pending) +
+        '&input=clipboard' +
         '&x-success=' + encodeURIComponent(back + '&frompc=done') +
         '&x-cancel=' + encodeURIComponent(back + '&frompc=open') +
         '&x-error=' + encodeURIComponent(back + '&frompc=setup');
@@ -228,6 +239,7 @@
       const items = j.items || [], pending = items.filter(i => !i.delivered);
       const onPink = document.body.classList.contains('pink');
 
+      $('pTabCount').hidden = !pending.length; $('pTabCount').textContent = pending.length;
       // Banner in the normal view
       banner.hidden = onPink || !pending.length;
       if (pending.length) $('pcBannerTitle').textContent = `${describe(pending)} waiting from your PC`;

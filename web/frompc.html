@@ -1,3 +1,14 @@
+  <!-- Toggle between sending to the PC (violet) and getting from the PC (pink) -->
+  <nav class="tabs" role="tablist">
+    <span class="tab-ind" id="pTabInd"></span>
+    <button id="pTabSend" class="on" type="button" role="tab">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></svg>
+      Send to PC</button>
+    <button id="pTabGet" type="button" role="tab">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      Get from PC <span id="pTabCount" class="count" hidden>0</span></button>
+  </nav>
+
   <!-- Banner shown in the normal (violet) view when the PC has files waiting -->
   <button id="pcBanner" class="pc-banner" type="button" hidden>
     <span class="pc-banner-ico">
@@ -9,11 +20,6 @@
 
   <!-- Pink "From your PC" view -->
   <div id="fromPc" hidden>
-    <button id="pcBack" class="backlink" type="button">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m15 6-6 6 6 6"/></svg>
-      Back to sending
-    </button>
-
     <section class="card hero">
       <div class="send recv" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

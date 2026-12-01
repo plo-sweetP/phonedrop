@@ -292,12 +292,12 @@ a.tile { display: block; color: inherit; }
 
 /* PC: tabs */
 .tabs {
-  position: relative; display: flex; width: fit-content; margin: -6px auto 18px; padding: 5px; border-radius: 16px;
-  background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow);
+  position: relative; display: grid; grid-template-columns: 1fr 1fr; width: fit-content; margin: -6px auto 18px; padding: 5px;
+  border-radius: 16px; background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow);
   -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
 }
 .tabs button {
-  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px;
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px;
   border: 0; border-radius: 12px; background: none; color: var(--muted); cursor: pointer;
   font: 600 14px/1 -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif; transition: color .2s;
 }
@@ -305,10 +305,11 @@ a.tile { display: block; color: inherit; }
 .tabs .count { min-width: 20px; padding: 2px 6px; border-radius: 99px; background: #ec4899; color: #fff; font-size: 12px; }
 .tabs button.on .count { background: rgba(255, 255, 255, .28); }
 .tab-ind {
-  position: absolute; top: 5px; bottom: 5px; left: 5px; border-radius: 12px; z-index: 0;
+  position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc(50% - 5px); border-radius: 12px; z-index: 0;
   background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
-  box-shadow: 0 8px 20px -8px var(--accent-1); transition: transform .3s cubic-bezier(.3, .8, .3, 1), width .3s;
+  box-shadow: 0 8px 20px -8px var(--accent-1); transition: transform .3s cubic-bezier(.3, .8, .3, 1);
 }
+.tabs.second .tab-ind { transform: translateX(100%); }
 
 /* PC: small QR on the Send tab */
 .qrmini { display: flex; align-items: center; gap: 20px; }

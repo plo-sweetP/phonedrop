@@ -224,9 +224,7 @@
     const send = t === 'send';
     document.body.classList.toggle('pink', send);
     tabRecv.classList.toggle('on', !send); tabSend.classList.toggle('on', send);
-    const b = send ? tabSend : tabRecv;
-    tabInd.style.width = b.offsetWidth + 'px';
-    tabInd.style.transform = `translateX(${b.offsetLeft - 5}px)`;
+    tabInd.parentNode.classList.toggle('second', send);
     recvView.hidden = send; sendView.hidden = !send;
     history.replaceState(null, '', send ? '#send' : location.pathname);
     updatePill();
@@ -326,7 +324,6 @@
   setInterval(refreshOutbox, 2500);
   refreshOutbox();
   setTab(location.hash === '#send' ? 'send' : 'receive');
-  window.addEventListener('resize', () => setTab(tab));
   window.addEventListener('hashchange', () => setTab(location.hash === '#send' ? 'send' : 'receive'));
 
   // ---- updates
